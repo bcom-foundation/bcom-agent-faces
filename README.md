@@ -1,7 +1,34 @@
 # Agent faces
 
-A face for every agent session on your Mac. Each session of a coding agent (Claude Code,
-Codex, Antigravity) reports a short reading of its state as it works: valence, arousal, how
+<p align="center">
+  <img src="docs/img/window.png" width="300" alt="The face window: a large face for the session in use, small faces for the others, and a tile for those asleep">
+</p>
+
+Twenty terminals, an agent in each, and from the outside they all look alike. Agent faces
+gives every session a face. It smiles when the work goes well and frowns when it does not,
+looks aside when it is thinking, glances about while it works, and falls asleep when you
+have not spoken to it for hours. Click a face and its terminal comes to the front.
+
+For macOS; see [Where it runs](#where-it-runs).
+
+<p align="center">
+  <img src="docs/img/faces.svg" width="820" alt="One face in six moods, from stuck to delighted, and eight sessions with different looks">
+</p>
+
+The same face fits in one line of text, for the bottom of a terminal:
+
+| the session is | valence | arousal | face |
+|---|---|---|---|
+| delighted | +0.95 | 0.95 | `(◉▽◉)` |
+| pleased | +0.6 | 0.6 | `(◕‿◕)` |
+| thinking (planning mostly internal) | +0.3 | 0.5 | `(◔ᵕ◔)` |
+| idling | 0 | 0.1 | `(–‒–)` |
+| uneasy | −0.3 | 0.6 | `(◕﹏◕)` |
+| stuck | −0.75 | 0.9 | `(◉︵◉)` |
+
+## What it does
+
+Each session of a coding agent (Claude Code, Codex, Antigravity) reports a short reading of its state as it works: valence, arousal, how
 its planning divides between thinking and acting, an emoji and a tag. The reading is drawn in
 two places:
 
@@ -19,7 +46,23 @@ The readings are self-reports written by the agent. They show how the agent scor
 interaction, and nothing here measures an inner state.
 
 **Status (December 2026).** An early release: it runs daily on one machine and has not been
-installed elsewhere yet. macOS only. Expect rough edges, and see Limits.
+installed elsewhere yet. Expect rough edges, and see Limits.
+
+## Where it runs
+
+- **macOS:** everything here. It was written and is used on a Mac with Apple silicon, with
+  Ghostty and Terminal as terminals.
+- **Linux:** untested. The reporting scripts and the status line are plain Python 3 with no
+  dependencies, and the window is an Electron page, so these may work. The `faces` command,
+  the start at login, the click that brings a terminal forward and the click on the
+  status-line face use macOS services (launchd, AppleScript, `open`) and will not.
+- **Windows:** not supported. Sessions are found through `ps`, the launcher is a shell
+  script, and the terminal is brought forward by AppleScript; none of the scripts has been
+  run there.
+
+A port needs three things: a launcher for the window, a way to find a session's terminal
+(`window/focus.js`), and a way to raise it. The drawing code (`window/looks.js`,
+`window/designs/`) has no dependency on the system.
 
 ## Parts
 
@@ -34,6 +77,7 @@ installed elsewhere yet. macOS only. Expect rough edges, and see Limits.
 | `faces_common.py` | settings and data paths shared by the Python scripts |
 | `docs/agent-instructions.md` | the instruction to give your agent |
 | `docs/design/` | the design studies the faces came from |
+| `docs/img/` | the pictures in this page; `make_strip.js` redraws the strip of faces |
 
 A reading is one JSON line in `<data>/<agent>/interaction_log.jsonl`: emoji, valence,
 arousal, tag, internal, external, time, session id, folder, tty, and the session goal when the
@@ -223,7 +267,7 @@ node window/test.js                    # looks, designs, settings
 
 ## Limits
 
-- macOS only (`ps`, `osascript`, `open`).
+- macOS only; see Where it runs.
 - Only Claude Code exports a session id to its tools, so only its agent can use `feel.py`
   and move its face inside a turn; the others report at the end of a reply.
 - Nothing checks that an agent runs the command; a session that forgets shows its last reading.
