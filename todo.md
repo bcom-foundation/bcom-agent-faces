@@ -1,13 +1,13 @@
 # TODO — bcom-agent-faces
 
 - [ ] check that the window shows above a full-screen app (panel type set, not verified)
-- [ ] check the Cmd+click link in the status line on screen (it now uses a scheme Claude Code follows; opened from the command line only)
 - [ ] check on a Codex session that the log record carries a tty (written by log_valence.py from the Codex hook; tested under Claude Code only)
 - [ ] an installer that writes the hooks, the status line and the instruction, or a Claude Code plugin
 - [ ] look at the Codex status line on a session that has replied, once the feature is on for the shared server (seen in an isolated new session only, which shows "no reading yet")
 - [ ] click-to-terminal for iTerm
 - [ ] a test of the window's roster against sample CLI files, since those files are undocumented and may change
 - [ ] a Stop hook for Antigravity documented in the README, once its hook format is confirmed
+- [x] Cmd+click on the status-line face toggles the window, through a link scheme Claude Code follows; confirmed on screen (2026-12-10)
 - [x] status-line face as a link that toggles the window; animation rate as a setting (2026-12-10)
 - [x] window cost cut from about 11% of a core to 0.7% idle and 1.5 to 4.8% at work; `faces` command and menu-bar icon (2026-12-10)
 - [x] standalone repository with settings file, generic agents, tests for the Python scripts, sleepers folded, sessions listed from prompt histories (2026-12-10)
