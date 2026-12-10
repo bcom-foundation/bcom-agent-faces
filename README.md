@@ -94,10 +94,14 @@ the hook commands in place of `claude` and `codex`.
 - **Command.** `faces on`, `faces off`, `faces toggle`, `faces status`; `faces login on` and
   `faces login off` set whether it starts at login (a LaunchAgent, `one.bcom.agent-faces`).
 - **Status line.** After `faces click on`, Cmd+click the emoji and face in the Claude Code
-  status line: the window appears, or quits if it is there. The link is
-  `agentfaces://toggle`, answered by a small application, `FacesToggle.app`, kept beside the
-  settings file, because a terminal can follow a link but cannot run a command. Your terminal must support links (Ghostty, iTerm2, Kitty
+  status line: the window appears, or quits if it is there. The link points to a document,
+  `toggle.agentfaces`, that only a small application kept beside the settings file opens,
+  because a terminal can follow a link but cannot run a command. What a click does depends
+  on the terminal and the CLI; if yours shows the file instead of opening it, use the
+  keyboard shortcut. Your terminal must support links (Ghostty, iTerm2, Kitty
   and WezTerm do; Terminal does not).
+- **Keyboard.** Set `"hotkey"` in the settings, for example `"Control+Alt+Command+F"`, and
+  those keys hide and show the window from any application while it runs.
 - **On the window.** The × shown on hover quits it.
 
 The status-line face is separate: it is there as long as `statusLine` in
@@ -123,6 +127,7 @@ One optional file, `~/.agent-faces/config.json`:
   "animationHz": 5,
   "statusStyle": "line",
   "statusClick": true,
+  "hotkey": "",
   "electron": ""
 }
 ```

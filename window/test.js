@@ -60,6 +60,6 @@ for (const design of Object.values(designs)) {
 // Settings: defaults with no file, and ~ expanded.
 process.env.AGENT_FACES_CONFIG = '/nonexistent/config.json';
 const cfg = require('./config').load();
-assert.ok(cfg.data.endsWith('/.agent-faces/data') && !cfg.data.includes('~') && cfg.claudeAgent === 'claude' && cfg.claudeDirs.length === 1 && cfg.animationHz === 5);
+assert.ok(cfg.data.endsWith('/.agent-faces/data') && !cfg.data.includes('~') && cfg.claudeAgent === 'claude' && cfg.claudeDirs.length === 1 && cfg.animationHz === 5 && cfg.hotkey === '');
 
 console.log('ok:', drawn, 'faces drawn,', Object.keys(designs).length, 'design(s)');

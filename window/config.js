@@ -31,6 +31,7 @@ function load() {
     animationHz: Math.max(1, Math.min(20, +c.animationHz || 5)),
     agents: c.agents && typeof c.agents === 'object' ? c.agents : {},
     electron: expand(c.electron || ''),
+    hotkey: typeof c.hotkey === 'string' ? c.hotkey.trim() : '',
   };
 }
 

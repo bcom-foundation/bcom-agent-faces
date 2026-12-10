@@ -62,10 +62,13 @@ P
         mkdir -p "$(dirname "$APPLET")" && rm -rf "$APPLET"
         /usr/bin/osacompile -o "$APPLET" \
           -e "on open location u" -e "do shell script \"'$DIR/faces' toggle\"" -e "end open location" \
+          -e "on open f" -e "do shell script \"'$DIR/faces' toggle\"" -e "end open" \
           -e "on run" -e "do shell script \"'$DIR/faces' toggle\"" -e "end run" || exit 1
-        # The link is agentfaces://toggle: a terminal shows a file link to an application in
-        # the Finder instead of running it, but hands a link with a scheme of its own to
-        # macOS, which starts the application registered for it. No Dock icon while it runs.
+        # What a click on a link does depends on the terminal and the CLI: a file link to the
+        # application itself was shown in the Finder, and a link with a scheme of its own
+        # (agentfaces://toggle) was ignored. So the status line links to a document,
+        # toggle.agentfaces, of a type this application alone opens; the scheme is registered
+        # too, for terminals that follow it. No Dock icon while it runs.
         PB=/usr/libexec/PlistBuddy; INFO="$APPLET/Contents/Info.plist"
         $PB -c "Add :LSUIElement bool true" "$INFO" >/dev/null
         $PB -c "Set :CFBundleIdentifier one.bcom.agent-faces.toggle" "$INFO" 2>/dev/null || $PB -c "Add :CFBundleIdentifier string one.bcom.agent-faces.toggle" "$INFO"
@@ -73,10 +76,18 @@ P
             -c "Add :CFBundleURLTypes:0:CFBundleURLName string Agent faces toggle" \
             -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes array" \
             -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string agentfaces" "$INFO" >/dev/null
+        $PB -c "Delete :CFBundleDocumentTypes" "$INFO" >/dev/null 2>&1
+        $PB -c "Add :CFBundleDocumentTypes array" -c "Add :CFBundleDocumentTypes:0 dict" \
+            -c "Add :CFBundleDocumentTypes:0:CFBundleTypeName string Agent faces toggle" \
+            -c "Add :CFBundleDocumentTypes:0:CFBundleTypeRole string Viewer" \
+            -c "Add :CFBundleDocumentTypes:0:LSHandlerRank string Owner" \
+            -c "Add :CFBundleDocumentTypes:0:CFBundleTypeExtensions array" \
+            -c "Add :CFBundleDocumentTypes:0:CFBundleTypeExtensions:0 string agentfaces" "$INFO" >/dev/null
+        : > "$(dirname "$APPLET")/toggle.agentfaces"
         /usr/bin/codesign --force -s - "$APPLET" 2>/dev/null     # the changed Info.plist needs a fresh signature
         /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$APPLET"
         echo "Cmd+click the face in the status line to show or quit the window." ;;
-      off) rm -rf "$APPLET"; echo "The face in the status line is no longer a link." ;;
+      off) rm -rf "$APPLET" "$(dirname "$APPLET")/toggle.agentfaces"; echo "The face in the status line is no longer a link." ;;
       *) [ -d "$APPLET" ] && echo "on" || echo "off" ;;
     esac ;;
   *) /usr/bin/sed -n '2,9p' "$0" | /usr/bin/sed 's/^# \{0,1\}//'; exit 1 ;;

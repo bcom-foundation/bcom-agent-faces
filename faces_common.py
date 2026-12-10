@@ -11,6 +11,7 @@ AGENT_FACES_CONFIG environment variable); every key is optional:
     design        the face window's design                          ("soft")
     animationHz   steps a second of the working look, 1 to 20       (5)
     statusClick   false to leave the status-line face unlinked      (true)
+    hotkey        keys that hide and show the face window           (none)
     electron      path of an Electron binary for the face window    (window/node_modules)
 """
 import json
