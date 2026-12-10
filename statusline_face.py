@@ -48,12 +48,13 @@ LINKS = True      # set false in main() for a CLI whose status line is not known
 
 
 def link(text):
-    """The face as a link (OSC 8) to the applet that toggles the face window, when
-    "faces click on" has made one; Cmd+click opens it. Plain text otherwise."""
+    """The face as a link (OSC 8) that toggles the face window, when "faces click on"
+    has made the application that answers agentfaces:// links; Cmd+click follows it.
+    Plain text otherwise."""
     applet = os.path.join(os.path.dirname(CONFIG_PATH), "FacesToggle.app")
     if not LINKS or config().get("statusClick") is False or not os.path.isdir(applet):
         return text
-    return "\x1b]8;;file://" + applet.replace(" ", "%20") + "\a" + text + "\x1b]8;;\a"
+    return "\x1b]8;;agentfaces://toggle\a" + text + "\x1b]8;;\a"
 
 
 def mouth(v):

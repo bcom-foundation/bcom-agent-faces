@@ -134,7 +134,7 @@ class Case(unittest.TestCase):
         applet = os.path.join(self.tmp.name, "FacesToggle.app")
         os.mkdir(applet)
         out = self.run_script("statusline_face.py", stdin=json.dumps({"session_id": "s-1"})).stdout
-        self.assertIn("\x1b]8;;file://" + applet + "\a", out)
+        self.assertIn("\x1b]8;;agentfaces://toggle\a", out)
         self.assertEqual(out.count("\x1b]8;;"), 2)                       # opened and closed
         self.assertIn("(◕▽◕)", out.split("\x1b]8;;")[1])                  # the face is the linked text
         agy = json.dumps({"session_id": "s-1", "conversation_id": "s-1"})     # Antigravity: no link

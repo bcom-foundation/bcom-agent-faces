@@ -11,8 +11,9 @@ DIR="$(cd "$(dirname "$(readlink -f "$0" 2>/dev/null || echo "$0")")" && pwd)"
 LABEL="one.bcom.agent-faces"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 CONF="${AGENT_FACES_CONFIG:-$HOME/.agent-faces/config.json}"
-# A terminal can open a link but cannot run a command, so the status line links to a
-# one-line application that runs "faces toggle". statusline_face.py links to it if it exists.
+# A terminal can open a link but cannot run a command, so the status line links
+# (agentfaces://toggle) to a small application that runs "faces toggle".
+# statusline_face.py writes the link if the application exists.
 APPLET="$(dirname "$CONF")/FacesToggle.app"
 # The window's main process: its command line ends with the Electron binary and this folder.
 # (A plain search for the folder would also match any shell whose command mentions it, and
@@ -59,10 +60,21 @@ P
     case "$2" in
       on)
         mkdir -p "$(dirname "$APPLET")" && rm -rf "$APPLET"
-        /usr/bin/osacompile -o "$APPLET" -e "do shell script \"'$DIR/faces' toggle\"" || exit 1
-        # No Dock icon while it runs; the changed Info.plist needs a fresh signature.
-        /usr/libexec/PlistBuddy -c "Add :LSUIElement bool true" "$APPLET/Contents/Info.plist" >/dev/null
-        /usr/bin/codesign --force -s - "$APPLET" 2>/dev/null
+        /usr/bin/osacompile -o "$APPLET" \
+          -e "on open location u" -e "do shell script \"'$DIR/faces' toggle\"" -e "end open location" \
+          -e "on run" -e "do shell script \"'$DIR/faces' toggle\"" -e "end run" || exit 1
+        # The link is agentfaces://toggle: a terminal shows a file link to an application in
+        # the Finder instead of running it, but hands a link with a scheme of its own to
+        # macOS, which starts the application registered for it. No Dock icon while it runs.
+        PB=/usr/libexec/PlistBuddy; INFO="$APPLET/Contents/Info.plist"
+        $PB -c "Add :LSUIElement bool true" "$INFO" >/dev/null
+        $PB -c "Set :CFBundleIdentifier one.bcom.agent-faces.toggle" "$INFO" 2>/dev/null || $PB -c "Add :CFBundleIdentifier string one.bcom.agent-faces.toggle" "$INFO"
+        $PB -c "Add :CFBundleURLTypes array" -c "Add :CFBundleURLTypes:0 dict" \
+            -c "Add :CFBundleURLTypes:0:CFBundleURLName string Agent faces toggle" \
+            -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes array" \
+            -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string agentfaces" "$INFO" >/dev/null
+        /usr/bin/codesign --force -s - "$APPLET" 2>/dev/null     # the changed Info.plist needs a fresh signature
+        /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$APPLET"
         echo "Cmd+click the face in the status line to show or quit the window." ;;
       off) rm -rf "$APPLET"; echo "The face in the status line is no longer a link." ;;
       *) [ -d "$APPLET" ] && echo "on" || echo "off" ;;
