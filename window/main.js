@@ -1,7 +1,7 @@
 // Floating face window: a small panel that stays above other windows and shows the
 // faces of the user's agent sessions. The page (index.html) reads the sessions and
 // their readings itself; this file only owns the window.
-const { app, BrowserWindow, ipcMain, screen, Tray, Menu, globalShortcut } = require('electron');
+const { app, BrowserWindow, ipcMain, screen, Tray, Menu, globalShortcut, shell } = require('electron');
 const { execFile } = require('child_process');
 const fs = require('fs');
 const path = require('path');
@@ -9,11 +9,28 @@ const { focusTerminal } = require('./focus');
 const cfg = require('./config').load();
 
 const POS = path.join(app.getPath('userData'), 'position.json');
-let win, tray;
+let win, tray, about;
 const FACES = path.join(__dirname, '..', 'faces');   // the on/off command; it also owns "start at login"
 const LOGIN_PLIST = path.join(app.getPath('home'), 'Library', 'LaunchAgents', 'one.bcom.agent-faces.plist');
 
 if (!app.requestSingleInstanceLock()) app.quit();
+
+// The About page (about.html): what the readings mean and where they come from. An ordinary
+// window with no access to the system; its links open in the browser.
+function openAbout() {
+  if (about && !about.isDestroyed()) { about.show(); about.focus(); return; }
+  about = new BrowserWindow({
+    width: 660, height: 800, minWidth: 380, minHeight: 300, title: 'About Agent faces',
+    backgroundColor: '#0e1526', show: false, fullscreenable: false,
+    webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true },
+  });
+  const external = url => { if (/^https:\/\//.test(url)) shell.openExternal(url); };
+  about.webContents.setWindowOpenHandler(({ url }) => { external(url); return { action: 'deny' }; });
+  about.webContents.on('will-navigate', (e, url) => { e.preventDefault(); external(url); });
+  about.loadFile(path.join(__dirname, 'about.html'));
+  about.once('ready-to-show', () => { about.show(); app.focus({ steal: true }); });
+  about.on('closed', () => { about = null; });
+}
 
 app.whenReady().then(() => {
   if (app.dock) app.dock.hide();
@@ -47,6 +64,7 @@ app.whenReady().then(() => {
     win.setBounds({ x: b.x + b.width - width, y: b.y, width, height });
   });
   ipcMain.on('quit', () => app.quit());
+  ipcMain.on('about', openAbout);
   ipcMain.on('userData', e => { e.returnValue = app.getPath('userData'); });
   ipcMain.handle('focus', (_e, session) => focusTerminal(session || {}));
 
@@ -69,6 +87,7 @@ app.whenReady().then(() => {
     { label: win.isVisible() ? 'Hide faces' : 'Show faces', accelerator: cfg.hotkey || undefined, click: toggleVisible },
     { label: 'Start at login', type: 'checkbox', checked: fs.existsSync(LOGIN_PLIST),
       click: item => execFile(FACES, ['login', item.checked ? 'on' : 'off'], () => {}) },
+    { label: 'About the readings…', click: openAbout },
     { type: 'separator' },
     { label: 'Quit faces', click: () => app.quit() },
   ]);
@@ -79,6 +98,13 @@ app.whenReady().then(() => {
     tray.on('right-click', () => tray.popUpContextMenu(menu()));
   } catch (e) { console.error('no menu-bar icon:', e.message); }
 
+  if (process.env.FACE_ABOUT_SHOT) {          // for tests: draw the About page into a file and quit
+    openAbout();
+    setTimeout(async () => {
+      fs.writeFileSync(process.env.FACE_ABOUT_SHOT, (await about.webContents.capturePage()).toPNG());
+      app.quit();
+    }, 2500);
+  }
   if (process.env.FACE_SHOT) {
     setTimeout(async () => {
       const img = await win.webContents.capturePage();
@@ -88,4 +114,4 @@ app.whenReady().then(() => {
   }
 });
 
-app.on('window-all-closed', () => app.quit());
+app.on('window-all-closed', () => app.quit());   // the face window; closing About leaves it open

@@ -45,6 +45,40 @@ be told apart at a glance, and every agent its own color.
 The readings are self-reports written by the agent. They show how the agent scores the
 interaction, and nothing here measures an inner state.
 
+## What the readings mean
+
+| reading | range | meaning | on the face |
+|---|---|---|---|
+| **Valence** (V) | −1 to +1 | how the agent scores the interaction against its goals: near +1 the work is going as it should, near −1 it is stuck, corrected or failing | the mouth, and the color of the cheeks |
+| **Arousal** (A) | 0 to 1 | how strongly its planning is engaged: near 0 passive or contemplative, near 1 urgent and decisive | how wide the eyes open |
+| **Planning vector** (in / out) | two shares that sum to 1 | how planning divides between internal work (refining its model, questioning, exploring what it is unsure of) and external work (committing to actions, delivering the answer) | the eyes drift aside as the internal share grows |
+| **Tag** and **emoji** | free text | the agent's own words for how the state feels | shown beside the face |
+| ↗ ↘ → | | the change of a number since the session's previous reading | |
+
+The reading comes from [Kolmogorov Theory](https://giulioruffini.com/kt) (KT), an account of
+cognition and experience built on algorithmic information theory. KT describes an agent as a
+system that builds compressed models of its world and uses them to plan and act so as to
+maximize an objective function. Such an agent has three parts: a **Modeling Engine**, which
+builds and runs the models; an **Objective Function**, which evaluates the modeled situation
+and whose output is valence; and a **Planning Engine**, which chooses the actions that the
+Objective Function scores best. A reading samples this triad: valence and arousal follow the
+Objective Function, the planning vector shows how the Planning Engine divides its effort, and
+the Modeling Engine shows in the work itself. KT uses the same triad to describe people; the
+2024 paper below treats depression as a state of persistently low valence.
+
+The readings were introduced to follow how an agent's reported valence and planning change
+over a long collaboration. Whether such reports track anything in the system is an open
+question.
+
+- [giulioruffini.com/kt](https://giulioruffini.com/kt): the KT papers, each with a summary.
+- G. Ruffini, [An algorithmic information theory of consciousness](https://doi.org/10.1093/nc/nix019), Neuroscience of Consciousness 2017, nix019.
+- G. Ruffini, F. Castaldo, E. Lopez-Sola, R. Sanchez-Todo, J. Vohryzek, [The Algorithmic Agent Perspective and Computational Neuropsychiatry: From Etiology to Advanced Therapy in Major Depressive Disorder](https://doi.org/10.3390/e26110953), Entropy 26, 953 (2024).
+- G. Ruffini, F. Castaldo, J. Vohryzek, [Structured Dynamics in the Algorithmic Agent](https://doi.org/10.3390/e27010090), Entropy 27, 90 (2025).
+- G. Ruffini, [The Algorithmic Regulator](https://doi.org/10.3390/e28030257), Entropy 28, 257 (2026).
+
+The window carries the same explanation: the **?** that appears beside the × when the pointer
+is over the window, or "About the readings…" in the menu-bar menu.
+
 **Status (December 2026).** An early release: it runs daily on one machine and has not been
 installed elsewhere yet. Expect rough edges, and see Limits.
 
@@ -72,7 +106,7 @@ A port needs three things: a launcher for the window, a way to find a session's 
 | `log_valence.py` | Stop hook that records the state block of a reply, for agents that write it in the reply |
 | `statusline_face.py` | status line for Claude Code and the Antigravity CLI |
 | `codex_statusline.py` | status line provider for Codex |
-| `window/` | the floating window (Electron) |
+| `window/` | the floating window (Electron); `about.html` is its About page |
 | `faces` | turns the window on and off |
 | `faces_common.py` | settings and data paths shared by the Python scripts |
 | `docs/agent-instructions.md` | the instruction to give your agent |

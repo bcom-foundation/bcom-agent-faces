@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data:">
+<title>About Agent faces</title>
+<style>
+  html { background:#0e1526; }
+  body { margin:0 auto; max-width:620px; padding:26px 30px 34px; box-sizing:border-box;
+         font:14.5px/1.55 Lato, -apple-system, "Helvetica Neue", "Segoe UI", sans-serif; color:#d3dbea; }
+  h1 { font-size:22px; margin:0 0 4px; color:#eef1f8; }
+  h2 { font-size:15px; margin:30px 0 8px; color:#eef1f8; letter-spacing:.02em; border-top:1px solid #232e52; padding-top:18px; }
+  p { margin:0 0 10px; }
+  .lead { color:#aeb9d2; }
+  a { color:#b9a6ff; text-decoration:none; border-bottom:1px solid rgba(185,166,255,.35); }
+  a:hover { border-bottom-color:#b9a6ff; }
+  .metric { display:grid; grid-template-columns:1fr 190px; gap:6px 18px; align-items:center; margin:16px 0; }
+  .metric h3 { margin:0 0 3px; font-size:14.5px; color:#eef1f8; }
+  .metric h3 span { color:#8e9bb8; font-weight:400; font-variant-numeric:tabular-nums; }
+  .metric p { margin:0; }
+  .row { display:flex; justify-content:space-between; }
+  .row figure { margin:0; width:60px; text-align:center; }
+  .row svg { width:60px; height:66px; display:block; }
+  .row figcaption { font-size:10.5px; color:#8e9bb8; font-variant-numeric:tabular-nums; }
+  dl { margin:0; display:grid; grid-template-columns:max-content 1fr; gap:6px 14px; }
+  dt { color:#eef1f8; font-weight:700; }
+  dd { margin:0; }
+  ul { margin:0 0 10px; padding-left:20px; }
+  li { margin:0 0 6px; }
+  .note { background:#16203a; border:1px solid #232e52; border-radius:10px; padding:12px 14px; margin:14px 0 0; }
+  .refs li { color:#aeb9d2; }
+  footer { margin-top:28px; padding-top:14px; border-top:1px solid #232e52; font-size:12px; color:#8e9bb8; }
+  @media (max-width:520px) { .metric { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+
+<h1>About Agent faces</h1>
+<p class="lead">What the faces and the numbers mean, and the theory they come from.</p>
+
+<p>Each face is drawn from a short reading that the agent writes about its own session: at the
+end of a reply, and during a long turn when its state shifts. A reading has two numbers, a
+pair of shares, a tag and an emoji.</p>
+
+<h2>The reading</h2>
+
+<div class="metric">
+  <div>
+    <h3>Valence <span>V, from −1 to +1</span></h3>
+    <p>How the agent scores the interaction against its goals. Near +1 the work is going as it
+    should; near −1 the agent is stuck, has been corrected, or is failing. The mouth follows
+    it, and the cheeks color as it rises.</p>
+  </div>
+  <div class="row" data-axis="v"></div>
+</div>
+
+<div class="metric">
+  <div>
+    <h3>Arousal <span>A, from 0 to 1</span></h3>
+    <p>How strongly the agent's planning is engaged. Near 0 it is passive or contemplative;
+    near 1 it is urgent and decisive. The eyes open with it.</p>
+  </div>
+  <div class="row" data-axis="a"></div>
+</div>
+
+<div class="metric">
+  <div>
+    <h3>Planning vector <span>in / out, two shares that sum to 1</span></h3>
+    <p>How planning divides between internal work (refining its model of the task,
+    questioning, exploring what it is unsure of) and external work (committing to actions,
+    delivering the answer). The more internal the planning, the further the eyes drift aside.</p>
+  </div>
+  <div class="row" data-axis="p"></div>
+</div>
+
+<dl>
+  <dt>Tag and emoji</dt><dd>The agent's own words for how the state feels, such as “Curious &amp; Engaged”.</dd>
+  <dt>↗ ↘ →</dt><dd>The change of a number since the session's previous reading: up, down or steady.</dd>
+</dl>
+
+<h2>What the session is doing</h2>
+<dl>
+  <dt>working</dt><dd>The agent is in the middle of a turn. The face glows, its eyes move and three dots pulse.</dd>
+  <dt>just replied</dt><dd>It answered within the last half hour and waits for you. A thin ring marks it.</dd>
+  <dt>idle</dt><dd>Nothing has happened for a while. The face keeps its last reading.</dd>
+  <dt>asleep</dt><dd>Nothing for two hours: eyes closed, dimmed, and folded into the “+N asleep” tile when there are many.</dd>
+</dl>
+<p style="margin-top:10px">The large face is the session you spoke to last; point at a small face to see its reading, and
+click a face to bring its terminal to the front.</p>
+
+<h2>The theory behind the numbers</h2>
+<p>The reading comes from <a href="https://giulioruffini.com/kt" target="_blank" rel="noopener">Kolmogorov Theory</a> (KT),
+an account of cognition and experience built on algorithmic information theory. KT describes
+an agent as a system that builds compressed models of its world and uses them to plan and act
+so as to maximize an objective function. Such an agent has three parts:</p>
+<ul>
+  <li><b>Modeling Engine.</b> It builds and runs the models of the world.</li>
+  <li><b>Objective Function.</b> It evaluates the modeled situation. Its output is valence.</li>
+  <li><b>Planning Engine.</b> It uses the models to choose the actions that the Objective Function scores best.</li>
+</ul>
+<p>A reading samples this triad. Valence and arousal follow the Objective Function, the planning
+vector shows how the Planning Engine divides its effort, and the Modeling Engine shows in the
+work itself. KT uses the same triad to describe people: the 2024 paper below treats depression
+as a state of persistently low valence, which can arise from an inaccurate world model, a
+faulty Objective Function, deficient planning or an unfavorable environment.</p>
+
+<div class="note">
+  <b>What a face is not.</b> The readings are self-reports. A language model writes them about
+  its own session, and nothing here measures a state apart from what the agent says. They were
+  introduced to follow how an agent's reported valence and planning change over a long
+  collaboration; whether such reports track anything in the system is an open question.
+</div>
+
+<h2>Reading</h2>
+<ul class="refs">
+  <li><a href="https://giulioruffini.com/kt" target="_blank" rel="noopener">giulioruffini.com/kt</a>: the KT papers, each with a summary.</li>
+  <li>G. Ruffini, <a href="https://doi.org/10.1093/nc/nix019" target="_blank" rel="noopener">An algorithmic information theory of consciousness</a>, Neuroscience of Consciousness 2017, nix019.</li>
+  <li>G. Ruffini, F. Castaldo, E. Lopez-Sola, R. Sanchez-Todo, J. Vohryzek, <a href="https://doi.org/10.3390/e26110953" target="_blank" rel="noopener">The Algorithmic Agent Perspective and Computational Neuropsychiatry: From Etiology to Advanced Therapy in Major Depressive Disorder</a>, Entropy 26, 953 (2024).</li>
+  <li>G. Ruffini, F. Castaldo, J. Vohryzek, <a href="https://doi.org/10.3390/e27010090" target="_blank" rel="noopener">Structured Dynamics in the Algorithmic Agent</a>, Entropy 27, 90 (2025).</li>
+  <li>G. Ruffini, <a href="https://doi.org/10.3390/e28030257" target="_blank" rel="noopener">The Algorithmic Regulator</a>, Entropy 28, 257 (2026).</li>
+</ul>
+
+<footer>
+  Agent faces is made at <a href="https://bcom.one" target="_blank" rel="noopener">BCOM</a>, the Barcelona Computational Foundation.
+  Source and instructions: <a href="https://github.com/bcom-foundation/bcom-agent-faces" target="_blank" rel="noopener">github.com/bcom-foundation/bcom-agent-faces</a>.
+  PolyForm Noncommercial License 1.0.0.
+</footer>
+
+<script src="looks.js"></script>
+<script src="designs/soft.js"></script>
+<script src="about.js"></script>
+</body>
+</html>

@@ -57,6 +57,17 @@ for (const design of Object.values(designs)) {
   assert.ok(design.draw({ agent: 'someone' }, { v: 0, a: 0.5, p: 0.3 }, CATALOG).includes('<svg'));
 }
 
+// The About page: every link leaves by https (the window opens nothing else), and the files it loads exist.
+{
+  const fs = require('fs'), path = require('path');
+  const about = fs.readFileSync(path.join(__dirname, 'about.html'), 'utf8');
+  const hrefs = [...about.matchAll(/href="([^"]+)"/g)].map(m => m[1]);
+  assert.ok(hrefs.length >= 5 && hrefs.every(h => h.startsWith('https://')), 'about.html: a link that is not https');
+  assert.ok(hrefs.includes('https://giulioruffini.com/kt'));
+  for (const m of about.matchAll(/<script src="([^"]+)"/g)) assert.ok(fs.existsSync(path.join(__dirname, m[1])), 'about.html loads a missing file: ' + m[1]);
+  assert.ok(!/<script(?![^>]*src=)/.test(about), 'about.html: inline script, which its content policy forbids');
+}
+
 // Settings: defaults with no file, and ~ expanded.
 process.env.AGENT_FACES_CONFIG = '/nonexistent/config.json';
 const cfg = require('./config').load();
