@@ -6,6 +6,8 @@
 #   faces click on [scheme] | off
 #                             make the face in the Claude Code status line a link that
 #                             toggles the window (Cmd+click)
+#   faces codex on | off      write, or remove, the hooks that connect Codex: its readings
+#                             and the red circle when a session waits for your approval
 #
 # The window can also be hidden, shown and quit from its menu-bar icon.
 DIR="$(cd "$(dirname "$(readlink -f "$0" 2>/dev/null || echo "$0")")" && pwd)"
@@ -100,5 +102,6 @@ P
         rm -rf "$APPLET" "$LINK" "$BASE/toggle.agentfaces"; echo "The face in the status line is no longer a link." ;;
       *) [ -f "$LINK" ] && echo "on ($(cat "$LINK"))" || echo "off" ;;
     esac ;;
-  *) /usr/bin/sed -n '2,10p' "$0" | /usr/bin/sed 's/^# \{0,1\}//'; exit 1 ;;
+  codex) exec /usr/bin/env python3 "$DIR/codex_setup.py" "${2:-status}" ;;
+  *) /usr/bin/sed -n '2,12p' "$0" | /usr/bin/sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

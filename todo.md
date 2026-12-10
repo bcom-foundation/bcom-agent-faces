@@ -2,9 +2,9 @@
 
 - [ ] check that the window shows above a full-screen app (panel type set, not verified)
 - [ ] check on a Codex session that the log record carries a tty (written by log_valence.py from the Codex hook; tested under Claude Code only)
-- [ ] an installer that writes the hooks, the status line and the instruction, or a Claude Code plugin
 - [ ] look at the Codex status line on a session that has replied, once the feature is on for the shared server (seen in an isolated new session only, which shows "no reading yet")
-- [ ] Codex: the red circle is inferred from the session log for sandbox-escalation requests only; a PermissionRequest hook (Codex has one; needs K's /hooks approval) would report every prompt directly
+- [ ] Codex PermissionRequest hook (codex_waiting.py, written into K's hooks.json by "faces codex on" on 2026-12-10): after K trusts it in /hooks, check that a note appears in <data>/kaiti/waiting/ at Kaiti's next approval prompt, then drop the "not yet seen" line from the README's Limits
+- [ ] "faces claude on": the same one-command setup for Claude Code (status line, Stop hook, instruction text)
 - [ ] click-to-terminal for iTerm
 - [ ] a test of the window's roster against sample CLI files, since those files are undocumented and may change
 - [ ] a Stop hook for Antigravity documented in the README, once its hook format is confirmed

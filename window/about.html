@@ -81,7 +81,7 @@ pair of shares, a tag and an emoji.</p>
 <h2>What the session is doing</h2>
 <dl>
   <dt>working</dt><dd>The agent is in the middle of a turn. The face glows, its eyes move and three dots pulse.</dd>
-  <dt>needs you</dt><dd>The agent has stopped in the middle of a turn and waits for you: a permission prompt, a question, an open dialog. A soft red circle pulses around the face, and the line above the small faces counts the sessions that wait. Claude Code says so itself; for Codex it is inferred from the session log, when a request to run a command outside the sandbox has had no answer for eight seconds.</dd>
+  <dt>needs you</dt><dd>The agent has stopped in the middle of a turn and waits for you: a permission prompt, a question, an open dialog. A soft red circle pulses around the face, and the line above the small faces counts the sessions that wait. Claude Code says so itself. Codex tells a hook when it is about to ask for an approval (installed by “faces codex on”); without the hook the wait is inferred from the session log, when a request to run a command outside the sandbox has had no answer for eight seconds.</dd>
   <dt>just replied</dt><dd>It answered within the last half hour and waits for you. A thin ring marks it.</dd>
   <dt>idle</dt><dd>Nothing has happened for a while. The face keeps its last reading.</dd>
   <dt>asleep</dt><dd>Nothing for two hours: eyes closed, dimmed, and folded into the “+N asleep” tile when there are many.</dd>

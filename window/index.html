@@ -218,7 +218,7 @@ function roster() {
     const r = readings(agent)[session] || {}, p = prompts[session] || { ts: 0 }, read = r.last ? r.last.ts : 0;
     // Whether such a session is at work is inferred: it has reported before, and a prompt is newer than its last reading.
     // Whether a Codex session waits for an approval is inferred from its session log (codex.js).
-    out.push({ agent, session, ask: agent === cfg.codexAgent ? codex.asking(cfg.codexDir, session, now) : '', name: storedName(agent, session) || path.basename((r.last && r.last.cwd) || p.dir || '') || session.slice(0, 8),
+    out.push({ agent, session, ask: agent === cfg.codexAgent ? codex.asking(cfg.codexDir, session, now, path.join(cfg.data, agent, 'waiting', session + '.json')) : '', name: storedName(agent, session) || path.basename((r.last && r.last.cwd) || p.dir || '') || session.slice(0, 8),
                busy: read > 0 && p.ts > read && now - p.ts < BUSY_CAP_S, statusAt: read, last: r.last, prev: r.prev });
   }
   for (const s of out) {

@@ -191,6 +191,81 @@ class Case(unittest.TestCase):
         r = self.run_script("statusline_face.py", stdin="garbage")
         self.assertEqual((r.returncode, r.stdout), (0, ""))
 
+    # --- Codex: the waiting hook and the command that installs the hooks
+    def codex_conf(self, **more):
+        home = os.path.join(self.tmp.name, "codex home")
+        with open(self.conf, "w") as f:
+            json.dump(dict({"data": self.data, "codexAgent": "kaiti", "codexDir": home}, **more), f)
+        return os.path.join(home, "hooks.json")
+
+    def test_waiting_hook_notes_the_session_and_prints_nothing(self):
+        self.codex_conf()
+        r = self.run_script("codex_waiting.py", stdin=json.dumps({
+            "session_id": "01a23709-ea74-7751-9581-00fbe62a29b9", "hook_event_name": "PermissionRequest", "tool_name": "Bash",
+            "transcript_path": "/tmp/rollout.jsonl", "tool_input": {"command": "secret command", "description": "May I?"}}))
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "", ""))
+        with open(os.path.join(self.data, "kaiti", "waiting", "01a23709-ea74-7751-9581-00fbe62a29b9.json")) as f:
+            text = f.read()
+        note = json.loads(text)
+        self.assertEqual((note["tool"], note["transcript"]), ("Bash", "/tmp/rollout.jsonl"))
+        self.assertAlmostEqual(note["ts"], __import__("time").time(), delta=30)
+        self.assertNotIn("secret", text)
+        self.assertNotIn("May I", text)
+
+    def test_waiting_hook_survives_bad_input(self):
+        self.codex_conf()
+        for bad in ("", "not json", json.dumps({"session_id": "../../etc/x"}), json.dumps([1])):
+            r = self.run_script("codex_waiting.py", stdin=bad)
+            self.assertEqual((r.returncode, r.stdout), (0, ""))
+        self.assertFalse(os.path.exists(os.path.join(self.data, "kaiti", "waiting")) and os.listdir(os.path.join(self.data, "kaiti", "waiting")))
+
+    def test_codex_setup_adds_what_is_missing_and_keeps_the_rest_in_place(self):
+        hooks = self.codex_conf()
+        os.makedirs(os.path.dirname(hooks))
+        before = {"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "/elsewhere/log_valence.py kaiti", "timeout": 10}]},
+                                     {"hooks": [{"type": "command", "command": "/x/namer.py hook"}]}],
+                            "PostToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "/x/other.py"}]}]}}
+        with open(hooks, "w") as f:
+            json.dump(before, f)
+        r = self.run_script("codex_setup.py", "on")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("/hooks", r.stdout)
+        with open(hooks) as f:
+            after = json.load(f)
+        self.assertEqual(after["hooks"]["Stop"], before["hooks"]["Stop"])              # a reading hook was there: untouched
+        self.assertEqual(after["hooks"]["PostToolUse"], before["hooks"]["PostToolUse"])
+        (group,) = after["hooks"]["PermissionRequest"]
+        self.assertEqual(group["hooks"][0]["command"], os.path.join(ROOT, "codex_waiting.py") + " kaiti")
+        with open(hooks + ".bak-agent-faces") as f:
+            self.assertEqual(json.load(f), before)
+        self.assertIn("already", self.run_script("codex_setup.py", "on").stdout)           # a second run changes nothing
+        with open(hooks) as f:
+            self.assertEqual(json.load(f), after)
+        self.assertIn("codex_waiting.py kaiti", self.run_script("codex_setup.py", "status").stdout)
+        self.assertEqual(self.run_script("codex_setup.py", "off").returncode, 0)
+        with open(hooks) as f:
+            self.assertEqual(json.load(f), before)                                      # only this folder's entry is removed
+
+    def test_codex_setup_starts_a_hooks_file_and_refuses_a_broken_one(self):
+        hooks = self.codex_conf()
+        self.assertIn("not set", self.run_script("codex_setup.py", "status").stdout)
+        self.assertEqual(self.run_script("codex_setup.py", "on").returncode, 0)
+        with open(hooks) as f:
+            doc = json.load(f)
+        self.assertEqual(sorted(doc["hooks"]), ["PermissionRequest", "Stop"])
+        self.assertEqual(os.stat(hooks).st_mode & 0o777, 0o600)
+        os.chmod(hooks, 0o640)
+        self.run_script("codex_setup.py", "off")
+        self.run_script("codex_setup.py", "on")
+        self.assertEqual(os.stat(hooks).st_mode & 0o777, 0o640)
+        self.assertTrue(doc["hooks"]["Stop"][0]["hooks"][0]["command"].endswith("log_valence.py kaiti"))
+        with open(hooks, "w") as f:
+            f.write("[1, 2")
+        r = self.run_script("codex_setup.py", "on")
+        self.assertNotEqual(r.returncode, 0)
+        with open(hooks) as f:
+            self.assertEqual(f.read(), "[1, 2")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -7,7 +7,7 @@ AGENT_FACES_CONFIG environment variable); every key is optional:
     data          folder that holds <agent>/interaction_log.jsonl   (~/.agent-faces/data)
     claudeAgent   the agent name Claude Code sessions report under  ("claude")
     codexAgent    the same for Codex sessions                       ("codex")
-    codexDir      Codex's folder, read by the face window           (~/.codex)
+    codexDir      Codex's folder: its hooks file and session logs   (~/.codex)
     names         folder of <session id>.json files with a "name"   (none)
     agents        looks of the agents, for the face window          (see window/looks.js)
     design        the face window's design                          ("soft")

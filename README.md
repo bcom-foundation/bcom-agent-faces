@@ -118,8 +118,10 @@ A port needs three things: a launcher for the window, a way to find a session's 
 | `log_valence.py` | Stop hook that records the state block of a reply, for agents that write it in the reply |
 | `statusline_face.py` | status line for Claude Code and the Antigravity CLI |
 | `codex_statusline.py` | status line provider for Codex |
+| `codex_waiting.py` | Codex hook that notes a session waiting for your approval |
+| `codex_setup.py` | writes and removes the Codex hooks (`faces codex on`, `off`) |
 | `window/` | the floating window (Electron); `about.html` is its About page |
-| `faces` | turns the window on and off |
+| `faces` | turns the window on and off; `faces click` and `faces codex` set up the link and the Codex hooks |
 | `faces_common.py` | settings and data paths shared by the Python scripts |
 | `docs/agent-instructions.md` | the instruction to give your agent |
 | `docs/design/` | the design studies the faces came from |
@@ -152,17 +154,20 @@ agent states one. The conversation is never recorded, and nothing leaves the mac
    that runs `feel.py` does not need it. The Antigravity CLI takes the same `statusLine`
    block in `~/.gemini/antigravity-cli/settings.json` (give the agent's name and a color:
    `<repo>/statusline_face.py antigravity green`).
-4. **Hook for Codex**, which reports in the reply, in `~/.codex/hooks.json`:
+4. **Hooks for Codex.** One command writes them into `~/.codex/hooks.json`:
 
-   ```json
-   {
-     "hooks": {
-       "Stop": [
-         { "hooks": [ { "type": "command", "command": "<repo>/log_valence.py codex", "timeout": 10 } ] }
-       ]
-     }
-   }
    ```
+   <repo>/faces codex on
+   ```
+
+   It adds what is missing of two hooks and leaves every other entry where it is: `Stop`
+   runs `log_valence.py` (Codex reports in the reply), and `PermissionRequest` runs
+   `codex_waiting.py`, which notes that a session waits for your approval so that the
+   window can circle it in red. Codex runs a hook only after you have reviewed it: open
+   Codex, type `/hooks` and trust the new entries. `faces codex` shows what is set and
+   `faces codex off` removes the entries again; the file as it was is kept as
+   `hooks.json.bak-agent-faces`. If you named your Codex agent, set `codexAgent` in the
+   settings file first.
 
 5. **Status line for Codex** (optional, experimental in Codex 0.171 and later). Codex takes
    a custom status line from a small server it starts itself, not from a command:
@@ -187,7 +192,8 @@ agent states one. The conversation is never recorded, and nothing leaves the mac
    status line a link that shows or quits the window; see below for how.
 
 If you have given your agents names, say so in the settings file below and use those names in
-the hook commands in place of `claude` and `codex`.
+the hook commands in place of `claude` and `codex` (`faces codex on` reads the name from
+the settings file).
 
 ## Turning the window on and off
 
@@ -261,15 +267,19 @@ Electron binary to use instead of `window/node_modules`.
   red circle, is listed first, and is counted in red above the small faces ("1 needs you").
 - **Other CLIs** have no such record. Their sessions are known from a reading or a prompt in
   the last 24 hours, and "working" is inferred when a prompt is newer than the last reading.
-- **Codex** keeps no record that a session waits for an approval, so the window infers it
-  from the session log (`~/.codex/sessions/…/rollout-*-<id>.jsonl`, in `window/codex.js`):
-  the last tool call of the running turn asked to run outside the sandbox
+- **Codex** keeps no record that a session waits for an approval. With the
+  `PermissionRequest` hook (`faces codex on`), Codex runs `codex_waiting.py` when it is
+  about to show an approval prompt of any kind, and the script notes the time in
+  `<data>/<agent>/waiting/<session>.json`; the session is circled from then until its log
+  shows a tool result or the end of the turn. Without the hook the window infers the wait
+  from the session log alone (`~/.codex/sessions/…/rollout-*-<id>.jsonl`, read in
+  `window/codex.js`): a tool call of the running turn asked to run outside the sandbox
   (`require_escalated`) and has had no result for eight seconds. In one long log, 48 of 74
   such requests had their result within 3 s (approved by a standing rule) and 25 of the
-  other 26 waited more than 12 s. A request approved by a rule whose command then runs
-  longer than eight seconds shows the circle until the call returns (about 30 s at most).
-  Other Codex prompts (a patch outside the workspace, a question) and Antigravity are not
-  detected.
+  other 26 waited more than 12 s. Inferred, a request approved by a rule whose command
+  then runs longer than eight seconds shows the circle until the call returns (about 30 s
+  at most), and prompts of other kinds (a patch outside the workspace) are missed.
+  Antigravity sessions are not detected.
 - **The session you last spoke to** comes from the prompt histories the CLIs keep.
 
 These files are internals of the CLIs, not documented interfaces, and may change with an
@@ -333,6 +343,9 @@ node window/test.js                    # looks, designs, settings
   for the experimental custom status line (`codex_statusline.py`), written against the
   template that ships with Codex and seen working in Codex 0.175. The feature is
   experimental and may change.
+- The red circle for Codex with the hook follows Codex's documented hook input; it has not
+  yet been seen on a live approval prompt. The inference from the session log has (Codex
+  0.175).
 
 ## License
 

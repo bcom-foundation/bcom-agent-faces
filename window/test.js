@@ -100,6 +100,26 @@ for (const design of Object.values(designs)) {
   assert.strictEqual(codex.asking(dir, id, 1796927193 + codex.WAIT_S), 'approval request');
   fs.appendFileSync(path.join(day, 'rollout-x-' + id + '.jsonl'), result(400, 'a') + '\n');
   assert.strictEqual(codex.asking(dir, id, 1796927193 + 500), '');
+  // With the hook's note (codex_waiting.py): the session waits at once, for any kind of
+  // prompt, until the log shows a result or the end of the turn after the note's time.
+  const noteFile = path.join(dir, 'note.json'), file = path.join(day, 'rollout-x-' + id + '.jsonl'), t0 = 1796927192;
+  fs.writeFileSync(noteFile, JSON.stringify({ ts: t0 + 500, session: id, tool: 'apply_patch', transcript: file }));
+  fs.appendFileSync(file, call(499, 'b', false) + '\n');
+  assert.strictEqual(codex.asking(dir, id, t0 + 501, noteFile), 'approval request');
+  assert.strictEqual(codex.asking(dir, id, t0 + 501), '', 'without the note a call inside the sandbox is not read as waiting');
+  fs.appendFileSync(file, noise(520).join('\n') + '\n');
+  assert.strictEqual(codex.asking(dir, id, t0 + 521, noteFile), 'approval request', 'events of other commands do not end the wait');
+  fs.appendFileSync(file, result(530, 'b') + '\n');
+  assert.strictEqual(codex.asking(dir, id, t0 + 531, noteFile), '');
+  fs.writeFileSync(noteFile, JSON.stringify({ ts: t0 + 600 }));
+  fs.appendFileSync(file, row(640, 'event_msg', { type: 'turn_aborted' }) + '\n');
+  assert.strictEqual(codex.asking(dir, id, t0 + 641, noteFile), '', 'the turn was interrupted');
+  // A note whose log cannot be found counts for a quarter of an hour; an old one not at all.
+  fs.writeFileSync(noteFile, JSON.stringify({ ts: t0, transcript: '/nonexistent' }));
+  assert.strictEqual(codex.asking(dir, '01a23709-ea74-7751-9581-000000000000', t0 + 60, noteFile), 'approval request');
+  assert.strictEqual(codex.asking(dir, '01a23709-ea74-7751-9581-000000000000', t0 + 3600, noteFile), '');
+  fs.writeFileSync(noteFile, 'not json');
+  assert.strictEqual(codex.asking(dir, id, t0 + 700, noteFile), '');
   fs.rmSync(dir, { recursive: true });
 }
 
