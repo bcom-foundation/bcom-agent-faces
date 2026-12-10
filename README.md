@@ -88,7 +88,9 @@ the hook commands in place of `claude` and `codex`.
 
 - **Menu bar.** While it runs, the window has a small face icon in the menu bar: Hide faces
   or Show faces, Start at login, Quit faces. Hidden, it reads and draws nothing. In a
-  full-screen space the menu bar appears when the pointer reaches the top of the screen.
+  full-screen space the menu bar appears when the pointer reaches the top of the screen. On
+  a MacBook with a notch and a full menu bar, macOS can place the icon behind the notch,
+  where it cannot be seen or moved; use the command or the status-line link instead.
 - **Command.** `faces on`, `faces off`, `faces toggle`, `faces status`; `faces login on` and
   `faces login off` set whether it starts at login (a LaunchAgent, `one.bcom.agent-faces`).
 - **Status line.** After `faces click on`, Cmd+click the emoji and face in the Claude Code
