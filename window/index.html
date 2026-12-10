@@ -86,6 +86,7 @@ const { ipcRenderer } = require('electron');
 const cfg = require(path.join(__dirname, 'config.js')).load();
 const looks = require(path.join(__dirname, 'looks.js'));
 const designs = require(path.join(__dirname, 'designs'));
+const codex = require(path.join(__dirname, 'codex.js'));
 looks.configure(cfg.agents);
 const { CATALOG, agentDef } = looks;
 const design = designs[cfg.design] || designs.soft;
@@ -216,13 +217,15 @@ function roster() {
   for (const { agent, session } of others.values()) {
     const r = readings(agent)[session] || {}, p = prompts[session] || { ts: 0 }, read = r.last ? r.last.ts : 0;
     // Whether such a session is at work is inferred: it has reported before, and a prompt is newer than its last reading.
-    out.push({ agent, session, name: storedName(agent, session) || path.basename((r.last && r.last.cwd) || p.dir || '') || session.slice(0, 8),
+    // Whether a Codex session waits for an approval is inferred from its session log (codex.js).
+    out.push({ agent, session, ask: agent === cfg.codexAgent ? codex.asking(cfg.codexDir, session, now) : '', name: storedName(agent, session) || path.basename((r.last && r.last.cwd) || p.dir || '') || session.slice(0, 8),
                busy: read > 0 && p.ts > read && now - p.ts < BUSY_CAP_S, statusAt: read, last: r.last, prev: r.prev });
   }
   for (const s of out) {
     s.key = s.agent + ':' + s.session;
     s.prompt = prompts[s.session] ? prompts[s.session].ts : 0;
     s.active = Math.max(s.statusAt, s.prompt, s.last ? s.last.ts : 0);
+    if (s.ask) s.busy = false;       // stopped for the user: not at work
     s.state = s.ask ? 'ask' : s.busy ? 'busy' : now - s.active < FRESH_S ? 'fresh' : now - s.active > ASLEEP_S ? 'asleep' : 'idle';
   }
   return out;

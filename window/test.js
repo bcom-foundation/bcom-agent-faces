@@ -68,9 +68,45 @@ for (const design of Object.values(designs)) {
   assert.ok(!/<script(?![^>]*src=)/.test(about), 'about.html: inline script, which its content policy forbids');
 }
 
+// Codex: an approval request is pending when the last tool call of the running turn asked
+// to leave the sandbox and has had no result (codex.js).
+{
+  const fs = require('fs'), os = require('os'), path = require('path');
+  const codex = require('./codex');
+  const row = (s, type, payload) => JSON.stringify({ timestamp: new Date(1796927192000 + s * 1000).toISOString(), ordinal: s, type, payload });
+  const call = (s, id, escalated) => row(s, 'response_item', { type: 'custom_tool_call', call_id: id, name: 'exec',
+    input: 'text(await tools.exec_command({cmd:"x"' + (escalated ? ',sandbox_permissions:"require_escalated",justification:"May I?"' : '') + '}))' });
+  const result = (s, id) => row(s, 'response_item', { type: 'custom_tool_call_output', call_id: id, output: 'ok' });
+  const noise = s => [row(s, 'event_msg', { type: 'item_completed', item: { type: 'CommandExecution' } }), row(s, 'token_usage_record', {}), row(s, 'event_msg', { type: 'token_count' })];
+  const log = (...rows) => rows.flat().join('\n') + '\n';
+  const start = row(0, 'event_msg', { type: 'task_started' });
+  assert.deepStrictEqual(codex.pendingRequest(log(start, call(1, 'a', true), noise(200))), { since: 1796927193 });
+  assert.strictEqual(codex.pendingRequest(log(start, call(1, 'a', true), noise(5), result(9, 'a'))), null, 'answered');
+  assert.strictEqual(codex.pendingRequest(log(start, call(1, 'a', false), noise(5))), null, 'a call inside the sandbox');
+  assert.strictEqual(codex.pendingRequest(log(start, call(1, 'a', true), row(4, 'event_msg', { type: 'turn_aborted' }))), null, 'turn ended');
+  assert.strictEqual(codex.pendingRequest(log(start, call(1, 'a', true), result(2, 'a'), call(3, 'b', false))), null, 'a later call');
+  assert.deepStrictEqual(codex.pendingRequest(log(start, call(1, 'a', true), result(2, 'a'), row(3, 'response_item', { type: 'function_call', call_id: 'b', name: 'exec_command', arguments: JSON.stringify({ cmd: 'x', sandbox_permissions: 'require_escalated' }) }))), { since: 1796927195 });
+  assert.deepStrictEqual(codex.pendingRequest('cut line"}\n' + log(call(1, 'a', true))), { since: 1796927193 }, 'a tail that starts inside a line');
+  assert.strictEqual(codex.pendingRequest(''), null);
+  // The log is found from the session id, and the request counts once it is WAIT_S old.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'faces-codex-')), id = '01a23709-ea74-7751-9581-00fbe62a29b9';
+  const d = new Date(parseInt('01a23709ea74', 16)), two = n => String(n).padStart(2, '0');
+  const day = path.join(dir, 'sessions', String(d.getFullYear()), two(d.getMonth() + 1), two(d.getDate()));
+  fs.mkdirSync(day, { recursive: true });
+  fs.writeFileSync(path.join(day, 'rollout-x-' + id + '.jsonl'), log(start, call(1, 'a', true), noise(3)));
+  assert.strictEqual(codex.rolloutPath(dir, id), path.join(day, 'rollout-x-' + id + '.jsonl'));
+  assert.strictEqual(codex.rolloutPath(dir, 'not-an-id'), null);
+  assert.strictEqual(codex.asking(dir, id, 1796927193 + codex.WAIT_S - 1), '');
+  assert.strictEqual(codex.asking(dir, id, 1796927193 + codex.WAIT_S), 'approval request');
+  fs.appendFileSync(path.join(day, 'rollout-x-' + id + '.jsonl'), result(400, 'a') + '\n');
+  assert.strictEqual(codex.asking(dir, id, 1796927193 + 500), '');
+  fs.rmSync(dir, { recursive: true });
+}
+
 // Settings: defaults with no file, and ~ expanded.
 process.env.AGENT_FACES_CONFIG = '/nonexistent/config.json';
 const cfg = require('./config').load();
 assert.ok(cfg.data.endsWith('/.agent-faces/data') && !cfg.data.includes('~') && cfg.claudeAgent === 'claude' && cfg.claudeDirs.length === 1 && cfg.animationHz === 5 && cfg.hotkey === '');
+assert.ok(cfg.codexAgent === 'codex' && cfg.codexDir.endsWith('/.codex') && cfg.histories.some(h => h.file === cfg.codexDir + '/history.jsonl'));
 
 console.log('ok:', drawn, 'faces drawn,', Object.keys(designs).length, 'design(s)');

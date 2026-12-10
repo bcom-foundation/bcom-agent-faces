@@ -246,7 +246,8 @@ One optional file, `~/.agent-faces/config.json`:
 `claudeAgent`, `codexAgent` and `antigravityAgent` are the names your agents go by, if you
 have named them; `agents` gives each a display name, a color and a base look (`boy`, `girl`
 or `any`). An agent that is not listed gets a color from its name. `claudeDirs` lists your
-Claude Code configuration folders when you use more than one login. `names` is a folder of
+Claude Code configuration folders when you use more than one login, and `codexDir` names
+Codex's folder if it is not `~/.codex`. `names` is a folder of
 `<session id>.json` files with a `"name"`, if you keep one; Claude Code's own session names
 are used without it. `animationHz` is how many times a second the working look moves (1 to
 20; see Cost). `statusClick: false` leaves the status-line face unlinked. `electron` names an
@@ -260,8 +261,15 @@ Electron binary to use instead of `window/node_modules`.
   red circle, is listed first, and is counted in red above the small faces ("1 needs you").
 - **Other CLIs** have no such record. Their sessions are known from a reading or a prompt in
   the last 24 hours, and "working" is inferred when a prompt is newer than the last reading.
-  Nothing on disk says that such a session waits for an approval, so the red circle is for
-  Claude Code only.
+- **Codex** keeps no record that a session waits for an approval, so the window infers it
+  from the session log (`~/.codex/sessions/…/rollout-*-<id>.jsonl`, in `window/codex.js`):
+  the last tool call of the running turn asked to run outside the sandbox
+  (`require_escalated`) and has had no result for eight seconds. In one long log, 48 of 74
+  such requests had their result within 3 s (approved by a standing rule) and 25 of the
+  other 26 waited more than 12 s. A request approved by a rule whose command then runs
+  longer than eight seconds shows the circle until the call returns (about 30 s at most).
+  Other Codex prompts (a patch outside the workspace, a question) and Antigravity are not
+  detected.
 - **The session you last spoke to** comes from the prompt histories the CLIs keep.
 
 These files are internals of the CLIs, not documented interfaces, and may change with an
