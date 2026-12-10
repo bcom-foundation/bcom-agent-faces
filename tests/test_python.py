@@ -170,13 +170,13 @@ class Case(unittest.TestCase):
     def test_codex_provider_draws_the_thread_s_face(self):
         self.run_script("feel.py", "0.3", "0.6", "0.3", "🙂", "Fine")
         self.run_script("feel.py", "0.8", "0.6", "0.2", "😄", "Glad")
-        thread = {"id": "s-1", "name": "kaiti-486", "model": {"display_name": "GPT"}, "workspace": {"cwd": "/w"}, "agent": {"state": "working"}}
+        thread = {"id": "s-1", "name": "kaiti-486", "model": {"display_name": "GPT", "reasoning_level": "max"}, "workspace": {"cwd": "/w"}, "agent": {"state": "working"}}
         (reply,) = self.codex(self.read(thread))
         (content,) = reply["result"]["contents"]
         self.assertEqual((content["uri"], content["mimeType"]), ("ui://agent-faces/footer", "application/json"))
         tree = json.loads(content["text"])
         self.assertEqual(tree["type"], "row")
-        self.assertEqual(self.leaves(tree), ["GPT", "/w", "kaiti-486", "😄 (◕▽◕)", "Glad", "V: +0.8 ↗  A: 0.6 →", "Plan: in 0.2 / out 0.8"])
+        self.assertEqual(self.leaves(tree), ["GPT max", "/w", "kaiti-486", "😄 (◕▽◕)", "Glad", "V: +0.8 ↗  A: 0.6 →", "Plan: in 0.2 / out 0.8"])
 
     def test_codex_provider_never_fails_a_read(self):
         no_reading, empty, bad_uri, garbage, unknown = self.codex(

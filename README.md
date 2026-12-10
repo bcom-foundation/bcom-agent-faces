@@ -82,7 +82,12 @@ agent states one. The conversation is never recorded, and nothing leaves the mac
    ```
 
    Then, in Codex: switch on **Custom status line** in `/experimental`, restart Codex, open
-   `/statusline`, choose **Choose a status line provider** and pick **Agent faces**.
+   `/statusline`, choose **Choose a status line provider** and pick **Agent faces**. That
+   entry is absent from `/statusline` until the feature is on. Codex sessions share one
+   background server, and Codex asks to restart it when the feature changes, which may
+   interrupt sessions that are working: switch it on when they are idle. To try it in one
+   session without touching the others, start that session with
+   `codex --no-daemon --enable tui_extensions_statusline`.
 6. **Window.** `cd window && npm install && npx electron --version` (the last command fetches
    Electron's binary, about 250 MB, which current versions download at first use), then
    `<repo>/faces on`. Link `faces` into a folder
@@ -218,8 +223,8 @@ node window/test.js                    # looks, designs, settings
 - Nothing checks that an agent runs the command; a session that forgets shows its last reading.
 - The status line works in Claude Code and the Antigravity CLI. In Codex it is a provider
   for the experimental custom status line (`codex_statusline.py`), written against the
-  template that ships with Codex 0.174 and tested against sample requests, not yet seen in a
-  running Codex.
+  template that ships with Codex and seen working in Codex 0.175. The feature is
+  experimental and may change.
 
 ## License
 

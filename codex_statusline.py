@@ -72,7 +72,8 @@ def text(s, color=None, bold=False):
 
 def render(state):
     thread = state.get("thread") or {}
-    model = (thread.get("model") or {}).get("display_name") or "Codex"
+    m = thread.get("model") or {}
+    model = " ".join(x for x in (m.get("display_name") or "Codex", m.get("reasoning_level")) if x)
     cwd = (thread.get("workspace") or {}).get("cwd") or ""
     home = os.path.expanduser("~")
     if cwd == home or cwd.startswith(home + "/"):
