@@ -7,6 +7,7 @@
 - [ ] click-to-terminal for iTerm
 - [ ] a test of the window's roster against sample CLI files, since those files are undocumented and may change
 - [ ] a Stop hook for Antigravity documented in the README, once its hook format is confirmed
+- [x] README pictures and "Where it runs"; About page in the window and readings section in the README, with the KT sources (2026-12-10)
 - [x] Cmd+click on the status-line face toggles the window, through a link scheme Claude Code follows; confirmed on screen (2026-12-10)
 - [x] status-line face as a link that toggles the window; animation rate as a setting (2026-12-10)
 - [x] window cost cut from about 11% of a core to 0.7% idle and 1.5 to 4.8% at work; `faces` command and menu-bar icon (2026-12-10)
