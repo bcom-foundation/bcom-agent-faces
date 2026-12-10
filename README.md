@@ -1,0 +1,211 @@
+# Agent faces
+
+A face for every agent session on your Mac. Each session of a coding agent (Claude Code,
+Codex, Antigravity) reports a short reading of its state as it works: valence, arousal, how
+its planning divides between thinking and acting, an emoji and a tag. The reading is drawn in
+two places:
+
+- **the status line** of each Claude Code session, as a one-line face with the numbers:
+  `😊 (◕▽◕)  Pleased & Attentive    V: +0.75 ↗  A: 0.5 →    Plan: in 0.25 / out 0.75`;
+- **a floating window** that stays above your other windows, with one large face for the
+  session you last spoke to and a small face for every other session. A session at work
+  glows and moves its eyes; one idle for hours sleeps and folds away. A click on a face
+  brings that session's terminal to the front.
+
+Every session has its own look (hair, glasses, beard, earrings) so that twenty terminals can
+be told apart at a glance, and every agent its own color.
+
+The readings are self-reports written by the agent. They show how the agent scores the
+interaction, and nothing here measures an inner state.
+
+**Status (December 2026).** An early release: it runs daily on one machine and has not been
+installed elsewhere yet. macOS only. Expect rough edges, and see Limits.
+
+## Parts
+
+| file | role |
+|---|---|
+| `feel.py` | the command an agent runs to report its state; appends one line to its log |
+| `log_valence.py` | Stop hook that records the state block of a reply, for agents that write it in the reply |
+| `statusline_face.py` | status line for Claude Code |
+| `window/` | the floating window (Electron) |
+| `faces` | turns the window on and off |
+| `faces_common.py` | settings and data paths shared by the Python scripts |
+| `docs/agent-instructions.md` | the instruction to give your agent |
+| `docs/design/` | the design studies the faces came from |
+
+A reading is one JSON line in `<data>/<agent>/interaction_log.jsonl`: emoji, valence,
+arousal, tag, internal, external, time, session id, folder, tty, and the session goal when the
+agent states one. The conversation is never recorded, and nothing leaves the machine.
+
+## Install
+
+1. Clone the repository. Python 3.9 or later and Node are needed; the scripts use only the
+   standard library. Below, `<repo>` is the full path of your clone.
+2. **Instruction.** Add the text of `docs/agent-instructions.md` to your agent's instructions
+   (`~/.claude/CLAUDE.md` for Claude Code).
+3. **Status line and hook** for Claude Code, in `~/.claude/settings.json`:
+
+   ```json
+   {
+     "statusLine": { "type": "command", "command": "<repo>/statusline_face.py" },
+     "hooks": {
+       "Stop": [
+         { "hooks": [ { "type": "command", "command": "<repo>/log_valence.py claude", "timeout": 10 } ] }
+       ]
+     }
+   }
+   ```
+
+   The hook is the fallback for replies that carry the state as a block of text; an agent
+   that runs `feel.py` does not need it. The Antigravity CLI takes the same `statusLine`
+   block in `~/.gemini/antigravity-cli/settings.json` (give the agent's name and a color:
+   `<repo>/statusline_face.py antigravity green`).
+4. **Hook for Codex**, which reports in the reply, in `~/.codex/hooks.json`:
+
+   ```json
+   {
+     "hooks": {
+       "Stop": [
+         { "hooks": [ { "type": "command", "command": "<repo>/log_valence.py codex", "timeout": 10 } ] }
+       ]
+     }
+   }
+   ```
+
+5. **Window.** `cd window && npm install && npx electron --version` (the last command fetches
+   Electron's binary, about 250 MB, which current versions download at first use), then
+   `<repo>/faces on`. Link `faces` into a folder
+   on your PATH to call it from anywhere. Drag the window where you want it; it remembers the
+   place.
+6. **Link in the status line** (optional). `faces click on` makes the face in the status line
+   a link that shows or quits the window.
+
+If you have given your agents names, say so in the settings file below and use those names in
+the hook commands in place of `claude` and `codex`.
+
+## Turning the window on and off
+
+- **Menu bar.** While it runs, the window has a small face icon in the menu bar: Hide faces
+  or Show faces, Start at login, Quit faces. Hidden, it reads and draws nothing. In a
+  full-screen space the menu bar appears when the pointer reaches the top of the screen.
+- **Command.** `faces on`, `faces off`, `faces toggle`, `faces status`; `faces login on` and
+  `faces login off` set whether it starts at login (a LaunchAgent, `one.bcom.agent-faces`).
+- **Status line.** After `faces click on`, Cmd+click the emoji and face in the Claude Code
+  status line: the window appears, or quits if it is there. The link opens a one-line
+  application, `FacesToggle.app`, kept beside the settings file, because a terminal can open
+  a link but cannot run a command. Your terminal must support links (Ghostty, iTerm2, Kitty
+  and WezTerm do; Terminal does not).
+- **On the window.** The × shown on hover quits it.
+
+The status-line face is separate: it is there as long as `statusLine` in
+`~/.claude/settings.json` names `statusline_face.py`.
+
+## Settings
+
+One optional file, `~/.agent-faces/config.json`:
+
+```json
+{
+  "data": "~/.agent-faces/data",
+  "claudeAgent": "claude",
+  "claudeDirs": ["~/.claude"],
+  "codexAgent": "codex",
+  "antigravityAgent": "antigravity",
+  "names": "",
+  "agents": {
+    "klaus": { "name": "Klaus", "color": "#a48bf5", "base": "boy" },
+    "kaiti": { "name": "Kaiti", "color": "#63c2ba", "base": "girl" }
+  },
+  "design": "soft",
+  "animationHz": 5,
+  "statusStyle": "line",
+  "statusClick": true,
+  "electron": ""
+}
+```
+
+`claudeAgent`, `codexAgent` and `antigravityAgent` are the names your agents go by, if you
+have named them; `agents` gives each a display name, a color and a base look (`boy`, `girl`
+or `any`). An agent that is not listed gets a color from its name. `claudeDirs` lists your
+Claude Code configuration folders when you use more than one login. `names` is a folder of
+`<session id>.json` files with a `"name"`, if you keep one; Claude Code's own session names
+are used without it. `animationHz` is how many times a second the working look moves (1 to
+20; see Cost). `statusClick: false` leaves the status-line face unlinked. `electron` names an
+Electron binary to use instead of `window/node_modules`.
+
+## How the window knows the sessions
+
+- **Claude Code** keeps a record per running session (`~/.claude/sessions/*.json`) with its
+  name and whether it is busy; the window reads it.
+- **Other CLIs** have no such record. Their sessions are known from a reading or a prompt in
+  the last 24 hours, and "working" is inferred when a prompt is newer than the last reading.
+- **The session you last spoke to** comes from the prompt histories the CLIs keep.
+
+These files are internals of the CLIs, not documented interfaces, and may change with an
+update. `window/index.html` holds every such read in `roster()` and `lastPrompts()`.
+
+A click finds the terminal through the process tree: Ghostty (1.3 or later) by the terminal's
+title, which carries the session name; Terminal by its tty. Other terminal programs are not
+supported.
+
+## Many sessions
+
+Sessions that are awake are always shown; those idle for more than two hours fold into one
+tile ("+13 asleep") that unfolds on a click, and the grid scrolls beyond six rows. Looks are
+drawn from the session id and redrawn until they differ in hair style or color from every
+listed session; a base has 35 such pairs (70 for `any`), so past that number two sessions may
+share hair and differ only in glasses, beard or earrings.
+
+## Cost
+
+The window is always on screen, so it is built to stay cheap. It reads the sessions every two
+seconds, parses a file again only when it has changed, and redraws a face or a line of text
+only when it differs. The working look (glow, dots, eyes) is stepped by a timer, because a
+running CSS animation keeps the compositor awake at the display's frame rate.
+
+Measured on an M-series MacBook with a 120 Hz display and 17 sessions listed, one or two of
+them at work (`top`, 12 s average over all of the window's processes, percent of one core):
+
+| state | cost |
+|---|---|
+| no session at work | 0.7% |
+| at work, `animationHz` 2 | 1.5% |
+| at work, `animationHz` 5 (default) | 2.7% |
+| at work, `animationHz` 10 | 4.8% |
+| the same look as a CSS animation | 17% |
+
+## Extending the faces
+
+| part | file | to extend |
+|---|---|---|
+| catalog | `window/looks.js` | add an option to a slot of a base (repeat a name to make it more frequent), a slot, a hair color, or a base |
+| design | `window/designs/soft.js` | add a drawing to the table of that trait (`HAIR`, `FACIAL`, `GLASSES`, `EXTRA`), keyed by the option's name; an option with no drawing is skipped |
+| registry | `window/designs/index.js` | add a design as a new file with the same shape (`id`, `name`, `draw(look, expr, catalog, agent)`, `options`), and name it as `"design"` in the settings |
+
+`window/gallery.html` shows every option, twenty sample sessions and the states, drawn by the
+window's own code: open it after a change.
+
+## Tests
+
+```
+python3 -m unittest discover tests     # hook, command, status line
+node window/test.js                    # looks, designs, settings
+```
+
+## Limits
+
+- macOS only (`ps`, `osascript`, `open`).
+- Only Claude Code exports a session id to its tools, so only its agent can use `feel.py`
+  and move its face inside a turn; the others report at the end of a reply.
+- Nothing checks that an agent runs the command; a session that forgets shows its last reading.
+- The status line works in Claude Code and the Antigravity CLI. Codex has no status line
+  that runs a command (version 0.174).
+
+## License
+
+PolyForm Noncommercial License 1.0.0 (`LICENSE`): free to use, change and share for
+noncommercial purposes. For commercial use, ask BCOM (https://bcom.one). The decision is
+recorded in `docs/release-decision.md`.
+
+Required Notice: Copyright (c) 2026 Fundación Barcelona Computational Foundation (BCOM) (https://bcom.one)

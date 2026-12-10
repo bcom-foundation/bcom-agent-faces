@@ -1,0 +1,15 @@
+{
+  "name": "face-window",
+  "productName": "Session faces",
+  "version": "0.3.0",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node test.js"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0"
+  },
+  "license": "PolyForm-Noncommercial-1.0.0"
+}

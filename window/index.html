@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Session faces</title>
+<style>
+  html, body { margin:0; background:transparent; overflow:hidden; user-select:none; }
+  body { font:12px/1.3 Lato, -apple-system, "Helvetica Neue", sans-serif; color:#d3dbea; }
+  #panel { position:fixed; inset:0; background:rgba(14,21,38,.93); border:1px solid #2a3760;
+           border-radius:14px; -webkit-app-region:drag; display:flex; flex-direction:column; }
+  #big { height:200px; flex:none; padding:7px 8px 0; text-align:center; box-sizing:border-box; --c:#af87ff; }
+  #big .face { width:104px; margin:0 auto; -webkit-app-region:no-drag; cursor:pointer; }
+  #big .face svg { width:104px; height:104px; display:block; }
+  .who { font-weight:700; font-size:12.5px; margin-top:2px; }
+  .ses, .age { font-size:10.5px; color:#8e9bb8; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tag { font-size:11.5px; margin-top:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .num { font-size:11px; color:#aeb9d2; font-variant-numeric:tabular-nums; }
+  #count { flex:none; font-size:10.5px; color:#8e9bb8; text-align:center; border-top:1px solid #232e52; padding:5px 0 3px; }
+  /* The grid scrolls when there are more rows than the window shows. */
+  #scroll { flex:1; min-height:0; overflow-y:auto; -webkit-app-region:no-drag; }
+  #scroll::-webkit-scrollbar { width:5px; }
+  #scroll::-webkit-scrollbar-thumb { background:#2a3760; border-radius:3px; }
+  #grid { display:grid; grid-template-columns:repeat(5, 38px); gap:7px; justify-content:center; padding:5px 0 10px; }
+  .mini { width:38px; height:38px; border-radius:12px; cursor:pointer; box-sizing:border-box; padding:2px; position:relative; --c:#af87ff; }
+  .mini svg { width:34px; height:34px; display:block; }
+  .mini.asleep { opacity:.42; }
+  .mini.fresh { box-shadow:0 0 0 1.5px rgba(211,219,234,.38); }
+  .mini.sel { background:#243158; }
+  /* A session at work: a ring in the agent's color whose glow breathes, a badge of dots
+     lit in turn, and eyes that move from side to side. None of it is a CSS animation: a
+     running animation keeps the compositor awake at the display's frame rate, which was
+     most of the window's cost. A timer steps --glow, --px and data-dot on the working
+     faces a few times a second instead, and only while some session is at work. */
+  .busy { --glow:.2; --px:0px; }
+  .mini.busy::before { content:''; position:absolute; inset:0; border-radius:12px; box-shadow:0 0 0 2px var(--c); }
+  .mini.busy::after { content:''; position:absolute; inset:0; border-radius:12px; box-shadow:0 0 10px 2px var(--c); opacity:var(--glow); will-change:opacity; }
+  .dots { display:none; gap:2px; align-items:center; }
+  .dots i { width:3.5px; height:3.5px; border-radius:50%; background:var(--c); opacity:.35; }
+  [data-dot="0"] .dots i:nth-child(1), [data-dot="1"] .dots i:nth-child(2), [data-dot="2"] .dots i:nth-child(3) { opacity:1; transform:translateY(-2px); }
+  .busy .pupils { transform:translateX(var(--px)); }
+  .mini .dots { position:absolute; right:-5px; bottom:-5px; z-index:1; background:#0e1526; border:1px solid var(--c); border-radius:8px; padding:2.5px 3px; }
+  .mini.busy .dots { display:flex; }
+  #big .age .dots { display:inline-flex; margin-left:5px; vertical-align:middle; }
+  #big .age.working { color:var(--c); font-weight:700; font-size:11.5px; }
+  /* The tile that stands for the sleeping sessions, or folds them away again. */
+  .fold { width:38px; height:38px; border-radius:12px; cursor:pointer; box-sizing:border-box; border:1px dashed #3a4672;
+          color:#8e9bb8; font-size:11px; line-height:1.15; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+  .fold b { font-size:12px; color:#aeb9d2; }
+  #x { position:fixed; top:4px; right:7px; width:16px; height:16px; line-height:15px; text-align:center; border-radius:50%;
+       color:#8e9bb8; background:#243158; font-size:12px; cursor:pointer; opacity:0; transition:opacity .15s; -webkit-app-region:no-drag; }
+  body:hover #x { opacity:1; }
+</style>
+</head>
+<body>
+<div id="panel">
+  <div id="big"><div class="face"></div><div class="who"></div><div class="ses"></div><div class="tag"></div><div class="num"></div><div class="age"></div></div>
+  <div id="count"></div>
+  <div id="scroll"><div id="grid"></div></div>
+</div>
+<div id="x" title="Close">×</div>
+<script>
+const fs = require('fs'), path = require('path');
+const { ipcRenderer } = require('electron');
+
+// Settings (config.js), looks (which variant of its agent's base look a session wears)
+// and the design that draws them are separate modules.
+const cfg = require(path.join(__dirname, 'config.js')).load();
+const looks = require(path.join(__dirname, 'looks.js'));
+const designs = require(path.join(__dirname, 'designs'));
+looks.configure(cfg.agents);
+const { CATALOG, agentDef } = looks;
+const design = designs[cfg.design] || designs.soft;
+
+// Claude Code keeps one record per running session (pid, name, busy or idle).
+const CLAUDE_SESSIONS = cfg.claudeDirs.map(d => path.join(d, 'sessions'));
+const FRESH_S = 30 * 60;         // a reply this recent is marked as waiting for the user
+const ASLEEP_S = 2 * 3600;       // idle for longer: eyes closed, dimmed, folded away
+const OTHER_AGENT_S = 24 * 3600; // sessions of other CLIs are listed this long after a prompt or a reading
+const BUSY_CAP_S = 2 * 3600;     // an inferred "working" is dropped after this long without a reading
+const MAX_SESSIONS = 400;        // beyond this the oldest are left out, and the count says so
+const REFRESH_MS = 2000;         // how often the sessions and readings are read again
+const MAX_ROWS = 6;              // rows of small faces shown before the grid scrolls
+const WIDTH = 240, BIG_H = 200, ROW_H = 45;
+const NEUTRAL = { v: 0.2, a: 0.3, p: 0.3 };
+const DOTS = '<span class="dots"><i></i><i></i><i></i></span>';
+
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const signed = v => (v > 0 ? '+' : v < 0 ? '−' : '') + String(+Math.abs(v).toFixed(2));
+const arrow = (now, before) => before == null ? '' : now - before >= 0.05 ? ' ↗' : now - before <= -0.05 ? ' ↘' : ' →';
+
+function tail(file, bytes) {
+  const size = fs.statSync(file).size, n = Math.min(bytes, size);
+  const fd = fs.openSync(file, 'r'), buf = Buffer.alloc(n);
+  fs.readSync(fd, buf, 0, n, size - n); fs.closeSync(fd);
+  return buf.toString('utf8');
+}
+const jsonLines = text => text.split('\n').map(l => { try { return JSON.parse(l); } catch (e) { return null; } }).filter(Boolean);
+
+// The agents that have a log in the data folder.
+function loggedAgents() {
+  try {
+    return fs.readdirSync(cfg.data).filter(d => fs.existsSync(path.join(cfg.data, d, 'interaction_log.jsonl')));
+  } catch (e) { return []; }
+}
+
+// Last two readings of every session in an agent's log; re-read only when the file changes.
+const logCache = {};
+function readings(agent) {
+  const file = path.join(cfg.data, agent, 'interaction_log.jsonl');
+  let st;
+  try { st = fs.statSync(file); } catch (e) { return {}; }
+  const c = logCache[agent];
+  if (c && c.mtime === st.mtimeMs && c.size === st.size) return c.by;
+  const by = {};
+  for (const r of jsonLines(tail(file, 3000000))) {
+    if (!r.session || r.valence == null) continue;
+    const s = by[r.session] || (by[r.session] = { prev: null, last: null });
+    s.prev = s.last; s.last = r;
+  }
+  logCache[agent] = { mtime: st.mtimeMs, size: st.size, by };
+  return by;
+}
+
+// The last prompt the user sent to each session: when, to which agent, from which folder.
+// A history is read again only when the file has changed.
+const historyCache = {};
+function lastPrompts() {
+  const m = {};
+  for (const h of cfg.histories) {
+    let st;
+    try { st = fs.statSync(h.file); } catch (e) { continue; }
+    let c = historyCache[h.file];
+    if (!c || c.mtime !== st.mtimeMs || c.size !== st.size) {
+      c = historyCache[h.file] = { mtime: st.mtimeMs, size: st.size, by: {} };
+      let rows = [];
+      try { rows = jsonLines(tail(h.file, 80000)); } catch (e) {}
+      for (const r of rows) {
+        const id = r[h.session], ts = +r[h.time] / h.perSecond;
+        if (id && ts && (!c.by[id] || ts > c.by[id].ts)) c.by[id] = { ts, agent: h.agent, claude: !!h.claude, dir: h.dir ? r[h.dir] : '' };
+      }
+    }
+    for (const [id, p] of Object.entries(c.by)) if (!m[id] || p.ts > m[id].ts) m[id] = p;
+  }
+  return m;
+}
+
+const nameCache = {};
+function storedName(agent, session) {
+  const k = agent + ':' + session;
+  if (cfg.names) try {
+    const n = JSON.parse(fs.readFileSync(path.join(cfg.names, session + '.json'), 'utf8')).name;
+    if (n) nameCache[k] = n;
+  } catch (e) {}
+  return nameCache[k] || '';
+}
+// A session record is parsed again only when its file has changed.
+const recordCache = {};
+function sessionRecord(file) {
+  let st;
+  try { st = fs.statSync(file); } catch (e) { delete recordCache[file]; return null; }
+  const c = recordCache[file];
+  if (c && c.mtime === st.mtimeMs && c.size === st.size) return c.json;
+  let json = null;
+  try { json = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) {}
+  recordCache[file] = { mtime: st.mtimeMs, size: st.size, json };
+  return json;
+}
+const alive = pid => { try { process.kill(+pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+
+// Every session worth a face: running Claude Code sessions, and sessions of any other
+// agent with a recent reading. Each gets its readings, status and time of last activity.
+function roster() {
+  const now = Date.now() / 1000, prompts = lastPrompts(), out = [];
+  const mine = readings(cfg.claudeAgent);
+  for (const dir of CLAUDE_SESSIONS) {
+    let files = [];
+    try { files = fs.readdirSync(dir).filter(f => f.endsWith('.json')); } catch (e) {}
+    for (const f of files) {
+      const j = sessionRecord(path.join(dir, f));
+      if (!j || !j.sessionId || !alive(j.pid)) continue;
+      const r = mine[j.sessionId] || {};
+      out.push({ agent: cfg.claudeAgent, session: j.sessionId, pid: j.pid,
+                 name: j.name || storedName(cfg.claudeAgent, j.sessionId) || path.basename(j.cwd || ''),
+                 busy: j.status === 'busy', statusAt: (j.statusUpdatedAt || j.updatedAt || 0) / 1000, last: r.last, prev: r.prev });
+    }
+  }
+  // Sessions of the other CLIs have no such record: they are known from a recent reading
+  // or a recent prompt, so one that has not reported yet still gets a (neutral) face.
+  const others = new Map();
+  for (const agent of loggedAgents()) {
+    if (agent === cfg.claudeAgent) continue;
+    const by = readings(agent);
+    for (const session of Object.keys(by)) if (now - by[session].last.ts <= OTHER_AGENT_S) others.set(agent + ':' + session, { agent, session });
+  }
+  for (const [session, p] of Object.entries(prompts)) if (!p.claude && now - p.ts <= OTHER_AGENT_S) others.set(p.agent + ':' + session, { agent: p.agent, session });
+  for (const { agent, session } of others.values()) {
+    const r = readings(agent)[session] || {}, p = prompts[session] || { ts: 0 }, read = r.last ? r.last.ts : 0;
+    // Whether such a session is at work is inferred: it has reported before, and a prompt is newer than its last reading.
+    out.push({ agent, session, name: storedName(agent, session) || path.basename((r.last && r.last.cwd) || p.dir || '') || session.slice(0, 8),
+               busy: read > 0 && p.ts > read && now - p.ts < BUSY_CAP_S, statusAt: read, last: r.last, prev: r.prev });
+  }
+  for (const s of out) {
+    s.key = s.agent + ':' + s.session;
+    s.prompt = prompts[s.session] ? prompts[s.session].ts : 0;
+    s.active = Math.max(s.statusAt, s.prompt, s.last ? s.last.ts : 0);
+    s.state = s.busy ? 'busy' : now - s.active < FRESH_S ? 'fresh' : now - s.active > ASLEEP_S ? 'asleep' : 'idle';
+  }
+  return out;
+}
+
+const ago = ts => {
+  const m = Math.floor((Date.now() / 1000 - ts) / 60);
+  return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 2880 ? Math.floor(m / 60) + ' h ago' : Math.floor(m / 1440) + ' d ago';
+};
+
+// The look given to each session is stored, so it stays the same for the session's life
+// while other sessions come and go.
+const STORE = path.join(ipcRenderer.sendSync('userData'), 'looks.json');
+let stored = {};
+try { stored = JSON.parse(fs.readFileSync(STORE, 'utf8')) || {}; } catch (e) {}
+function assignLooks(sessions) {
+  const now = Date.now();
+  let changed = false;
+  for (const s of sessions) {
+    if (!stored[s.key] || !stored[s.key].look) {
+      // Compared with every listed session, since agents that share a base would otherwise collide.
+      const others = sessions.filter(o => o !== s && stored[o.key] && stored[o.key].look).map(o => stored[o.key].look);
+      stored[s.key] = { look: looks.assign(s.agent, s.session, others), seen: now };
+      changed = true;
+    }
+    s.look = stored[s.key].look;
+  }
+  if (!changed) return;
+  for (const s of sessions) stored[s.key].seen = now;
+  for (const k of Object.keys(stored)) if (now - stored[k].seen > 90 * 86400e3) delete stored[k];
+  try { fs.writeFileSync(STORE, JSON.stringify(stored)); } catch (e) {}
+}
+
+const big = document.getElementById('big'), grid = document.getElementById('grid'), count = document.getElementById('count');
+const anim = {};             // key -> { cur, tgt, blink, look, agent, asleep, busy, drawn }
+const panel = document.getElementById('panel');
+// Text is rewritten only when it changes: a rewrite, even with the same words, costs a layout.
+const setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
+let list = [], gridKeys = '', lastSize = '', hover = null, focusKey = null, note = null, unfolded = false;
+
+function target(s) {
+  const r = s.last;
+  return r ? { v: +r.valence, a: +(r.arousal || 0), p: r.internal == null ? 0.3 : +r.internal } : { ...NEUTRAL };
+}
+function svg(a) {
+  return design.draw(a.look, { v: a.cur.v, a: a.cur.a, p: a.cur.p, blink: a.blink || a.asleep, scan: a.busy }, CATALOG, agentDef(a.agent));
+}
+// Redraw a session's face where it shows, and only if the drawing changed.
+function paint(key) {
+  const a = anim[key];
+  if (!a) return;
+  const s = svg(a);
+  const m = grid.querySelector(`[data-k="${CSS.escape(key)}"] .f`);
+  if (m && a.drawn !== s) m.innerHTML = s;
+  if (key === shownKey() && (a.drawn !== s || big.dataset.k !== key)) { big.querySelector('.face').innerHTML = s; big.dataset.k = key; }
+  a.drawn = s;
+}
+const shownKey = () => hover || focusKey;
+
+function refresh() {
+  list = roster();
+  const total = list.length;
+  if (!total) {
+    big.querySelector('.face').innerHTML = '';
+    for (const c of ['who', 'ses', 'num', 'age']) big.querySelector('.' + c).textContent = '';
+    big.querySelector('.tag').textContent = 'no sessions found';
+    count.textContent = ''; grid.innerHTML = ''; gridKeys = '';
+    return resize(0);
+  }
+  // The large face is the session the user last sent a prompt to.
+  const byPrompt = [...list].sort((a, b) => b.prompt - a.prompt || b.active - a.active);
+  focusKey = byPrompt[0].key;
+
+  const order = { busy: 0, fresh: 1, idle: 2, asleep: 3 };
+  list.sort((a, b) => order[a.state] - order[b.state] || b.active - a.active);
+  list = list.slice(0, MAX_SESSIONS);
+  if (hover && !list.some(s => s.key === hover)) hover = null;
+  assignLooks(list);
+  for (const s of list) {
+    const a = anim[s.key] || (anim[s.key] = { cur: target(s), blink: false });
+    a.tgt = target(s); a.look = s.look; a.agent = s.agent; a.asleep = s.state === 'asleep'; a.busy = s.busy;
+  }
+  for (const k of Object.keys(anim)) if (!list.some(s => s.key === k)) delete anim[k];
+
+  // Sleeping sessions fold into one tile, so the grid stays short however many there are.
+  const awake = list.filter(s => s.state !== 'asleep'), asleep = list.filter(s => s.state === 'asleep');
+  const fold = asleep.length > 0 && !(asleep.length <= 2 && awake.length + asleep.length <= 10);
+  const minis = fold && !unfolded ? awake : list;
+  const tile = !fold ? '' : unfolded ? '<div class="fold" data-fold="1"><b>−</b>fold</div>' : `<div class="fold" data-fold="1"><b>+${asleep.length}</b>asleep</div>`;
+  const keys = minis.map(s => s.key).join('|') + '#' + tile;
+  if (keys !== gridKeys) {
+    gridKeys = keys;
+    grid.innerHTML = minis.map(s => `<div class="mini" data-k="${esc(s.key)}" style="--c:${agentDef(s.agent).color}"><div class="f"></div>${DOTS}</div>`).join('') + tile;
+    for (const s of minis) anim[s.key].drawn = null;
+    resize(Math.ceil((minis.length + (tile ? 1 : 0)) / 5));
+  }
+  for (const s of minis) {
+    const el = grid.querySelector(`[data-k="${CSS.escape(s.key)}"]`);
+    const cls = 'mini ' + s.state + (s.key === shownKey() ? ' sel' : '');
+    if (el.className !== cls) el.className = cls;
+    paint(s.key);
+  }
+  const working = list.filter(s => s.busy).length, waiting = list.filter(s => s.state === 'fresh').length;
+  setText(count, total + ' sessions · ' + working + ' working · ' + waiting + ' just replied' + (total > list.length ? ' · ' + (total - list.length) + ' not shown' : ''));
+  showBig();
+  animate();
+}
+
+function showBig() {
+  const s = list.find(x => x.key === shownKey());
+  if (!s) return;
+  const r = s.last || {}, p = s.prev || {}, col = agentDef(s.agent), t = target(s);
+  paint(s.key);
+  setText(big.querySelector('.who'), (r.emoji ? r.emoji + ' ' : '') + col.name);
+  setText(big.querySelector('.ses'), s.name.replace(new RegExp('^' + s.agent + '-'), ''));
+  setText(big.querySelector('.tag'), s.last ? (r.tag || '') : 'no reading yet');
+  setText(big.querySelector('.num'), s.last
+    ? 'V ' + signed(t.v) + arrow(t.v, p.valence) + '   A ' + String(+t.a.toFixed(2)) + arrow(t.a, p.arousal) : '');
+  const age = big.querySelector('.age');
+  const text = note && note.key === s.key ? note.text : s.busy ? 'working' : s.state === 'asleep' ? 'asleep · last active ' + ago(s.active) : (s.last ? 'replied ' : 'last prompt ') + ago(s.active);
+  if (age.dataset.t !== text) {       // rewritten only on change, so the dots keep their rhythm
+    age.dataset.t = text;
+    age.classList.toggle('working', text === 'working');
+    age.innerHTML = esc(text) + (text === 'working' ? DOTS : '');
+  }
+  if (big.dataset.c !== col.color) { big.dataset.c = col.color; big.style.setProperty('--c', col.color); }
+  big.classList.toggle('busy', !!s.busy);
+  for (const el of grid.children) if (el.dataset.k) el.classList.toggle('sel', el.dataset.k === s.key);
+}
+function resize(rows) {
+  const h = BIG_H + (rows ? 26 + Math.min(rows, MAX_ROWS) * ROW_H + 10 : 0), k = WIDTH + 'x' + h;
+  count.style.display = rows ? '' : 'none';
+  if (k !== lastSize) { lastSize = k; ipcRenderer.send('size', WIDTH, h); }
+}
+
+let running = false;
+function animate() {
+  if (running) return;
+  running = true;
+  (function step() {
+    let moving = false;
+    for (const [key, a] of Object.entries(anim)) {
+      let m = false;
+      for (const k of ['v', 'a', 'p']) {
+        const d = a.tgt[k] - a.cur[k];
+        if (Math.abs(d) > 0.004) { a.cur[k] += d * 0.12; m = true; } else a.cur[k] = a.tgt[k];
+      }
+      if (m) { paint(key); moving = true; }
+    }
+    if (moving) requestAnimationFrame(step); else running = false;
+  })();
+}
+// The working look, stepped by a timer on the faces of working sessions, while there are
+// any and the window is visible. The rate is "animationHz" in the settings (default 5).
+// Measured cost with the window otherwise at 0.7% of a core: 2 steps a second 1.5%,
+// 5 steps 2.7%, 10 steps 4.8%; a per-frame CSS animation of the same look took 17%.
+setInterval(() => {
+  if (document.hidden) return;
+  const busy = panel.querySelectorAll('.busy');
+  if (!busy.length) return;
+  const t = Date.now() / 1000;
+  for (const el of busy) {
+    el.style.setProperty('--px', (3 * Math.sin(t * 2 * Math.PI / 2.8)).toFixed(2) + 'px');
+    el.style.setProperty('--glow', (0.6 + 0.4 * Math.sin(t * 2 * Math.PI / 1.6)).toFixed(2));
+    el.dataset.dot = Math.floor(t / 0.4) % 3;
+  }
+}, 1000 / cfg.animationHz);
+
+function blinkLoop() {
+  const awake = document.hidden ? [] : Object.keys(anim).filter(k => !anim[k].asleep);
+  if (awake.length) {
+    const key = awake[Math.floor(Math.random() * awake.length)];
+    anim[key].blink = true; paint(key);
+    setTimeout(() => { if (anim[key]) { anim[key].blink = false; paint(key); } }, 140);
+  }
+  setTimeout(blinkLoop, 1800 + Math.random() * 2600);
+}
+
+// Hovering a small face shows that session in the large one. A click on a face, small
+// or large, brings that session's terminal to the front.
+async function openTerminal(key) {
+  const s = list.find(x => x.key === key);
+  if (!s) return;
+  note = { key, text: 'opening terminal…' }; showBig();
+  const r = await ipcRenderer.invoke('focus', { name: s.name, pid: s.pid, tty: s.last && s.last.tty });
+  note = r.ok ? null : { key, text: r.why };
+  showBig();
+  if (!r.ok) setTimeout(() => { if (note && note.key === key) { note = null; showBig(); } }, 5000);
+}
+const safely = f => { try { f(); } catch (e) { console.error(e); } };
+grid.addEventListener('mouseover', e => { const m = e.target.closest('.mini'); if (m) { hover = m.dataset.k; safely(showBig); } });
+grid.addEventListener('mouseleave', () => { hover = null; safely(showBig); });
+grid.addEventListener('click', e => {
+  if (e.target.closest('.fold')) { unfolded = !unfolded; return safely(refresh); }
+  const m = e.target.closest('.mini');
+  if (m) openTerminal(m.dataset.k);
+});
+big.querySelector('.face').addEventListener('click', () => openTerminal(shownKey()));
+document.getElementById('x').addEventListener('click', () => ipcRenderer.send('quit'));
+safely(refresh);
+// Nothing is read or drawn while the window is hidden.
+setInterval(() => { if (!document.hidden) safely(refresh); }, REFRESH_MS);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) safely(refresh); });
+blinkLoop();
+</script>
+</body>
+</html>

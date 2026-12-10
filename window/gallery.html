@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Face window: gallery of designs and looks</title>
+<style>
+  body { margin:0; padding:24px 32px 50px; background:#121a2e; color:#d3dbea; font:14px/1.5 Lato, -apple-system, "Helvetica Neue", sans-serif; }
+  h1 { font-size:20px; margin:0 0 4px; } h2 { font-size:16px; color:#af87ff; margin:26px 0 2px; }
+  h3 { font-size:12px; color:#8e9bb8; text-transform:uppercase; letter-spacing:.08em; margin:14px 0 4px; font-weight:400; }
+  p { color:#8e9bb8; max-width:860px; margin:4px 0 8px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; }
+  .cell { width:92px; text-align:center; font-size:11px; color:#8e9bb8; }
+  .cell svg { width:80px; height:80px; display:block; margin:0 auto; }
+  .minis svg { width:34px; height:34px; }
+</style>
+</head>
+<body>
+<h1>Gallery of designs and looks</h1>
+<p>Drawn by the code the window uses (looks.js and designs/). For every design and for sample agents (the two bases, the built-in agents, and one nobody listed): each option of each slot on an otherwise fixed face, twenty sessions with the looks they would be given, five states, and the small size. Open it after adding an option, a slot, an agent or a design.</p>
+<div id="out"></div>
+<script src="looks.js"></script>
+<script src="designs/soft.js"></script>
+<script>
+const { CATALOG, assign, draw, describe, agentDef, configure } = FaceLooks;
+// Two agents as a settings file would list them, to show the boy and girl bases beside the built-in ones.
+configure({ boy: { name: 'A boy agent', color: '#a48bf5', dark: '#2f2363', base: 'boy' }, girl: { name: 'A girl agent', color: '#63c2ba', dark: '#103f3b', base: 'girl' }, hermes: {} });
+const STATES = [['delighted', 0.9, 0.8, 0.2], ['engaged', 0.6, 0.55, 0.3], ['working it out', 0.1, 0.5, 0.85], ['chastened', -0.3, 0.3, 0.6], ['frustrated', -0.7, 0.85, 0.4], ['asleep', 0.4, 0.3, 0.3, true]];
+const calm = { v: 0.6, a: 0.55, p: 0.3 };
+let html = '';
+for (const design of Object.values(FaceDesigns)) for (const agent of ['boy', 'girl', 'claude', 'codex', 'hermes']) {
+  const def = agentDef(agent), base = draw(agent, 'gallery');
+  html += `<h2>${design.name} · ${def.name}</h2>`;
+  for (const [slot, options] of Object.entries(def.slots)) {
+    html += `<h3>${slot}</h3><div class="row">` + [...new Set(options)].map(o =>
+      `<div class="cell">${design.draw({ ...base, [slot]: o }, calm, CATALOG, def)}${o}</div>`).join('') + '</div>';
+  }
+  const given = [];
+  for (let i = 0; i < 20; i++) given.push(assign(agent, 'session-' + i, given));
+  html += '<h3>twenty sessions</h3><div class="row">' + given.map(l => `<div class="cell">${design.draw(l, calm, CATALOG, def)}${describe(l)}</div>`).join('') + '</div>';
+  html += '<h3>states</h3><div class="row">' + STATES.map(([n, v, a, p, blink]) => `<div class="cell">${design.draw(given[0], { v, a, p, blink }, CATALOG, def)}${n}</div>`).join('') + '</div>';
+  html += '<h3>small size</h3><div class="row minis">' + given.map(l => design.draw(l, calm, CATALOG, def)).join('') + '</div>';
+}
+document.getElementById('out').innerHTML = html;
+</script>
+</body>
+</html>

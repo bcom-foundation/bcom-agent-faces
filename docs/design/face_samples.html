@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Session faces: samples</title>
+<style>
+  :root { --ground:#121a2e; --panel:#1a2440; --edge:#2a3760; --ink:#d3dbea; --dim:#8e9bb8; --accent:#af87ff; }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:28px 36px 60px; background:var(--ground); color:var(--ink);
+         font:15px/1.5 Lato, -apple-system, "Helvetica Neue", sans-serif; }
+  h1 { font-size:22px; margin:0 0 4px; font-weight:700; }
+  h2 { font-size:16px; margin:34px 0 10px; font-weight:700; color:var(--accent); }
+  p { margin:4px 0 10px; max-width:820px; color:var(--dim); }
+  .row { display:flex; gap:18px; flex-wrap:wrap; align-items:flex-start; }
+  .card { background:var(--panel); border:1px solid var(--edge); border-radius:14px; padding:14px 16px; }
+  .big { width:230px; text-align:center; }
+  .big svg { width:170px; height:170px; }
+  .label { font-weight:700; margin-bottom:4px; }
+  .sub { color:var(--dim); font-size:13px; }
+  .sliders { width:330px; }
+  .sliders label { display:flex; justify-content:space-between; font-size:13px; margin-top:10px; }
+  .sliders input { width:100%; accent-color:var(--accent); }
+  .presets { display:flex; flex-wrap:wrap; gap:6px; margin-top:14px; }
+  button { font:inherit; font-size:13px; color:var(--ink); background:#243158; border:1px solid var(--edge);
+           border-radius:999px; padding:4px 11px; cursor:pointer; }
+  button.on { background:#3a2f6e; border-color:var(--accent); }
+  table { border-collapse:collapse; }
+  td, th { padding:6px 14px; text-align:center; border-bottom:1px solid var(--edge); }
+  th { font-size:13px; color:var(--dim); font-weight:400; }
+  td.name { text-align:left; }
+  td svg { width:74px; height:74px; }
+  .num { font-variant-numeric:tabular-nums; color:var(--dim); font-size:13px; }
+  .win { width:190px; background:#0e1526; border:1px solid var(--edge); border-radius:12px; overflow:hidden;
+         box-shadow:0 10px 30px rgba(0,0,0,.45); }
+  .win .bar { height:22px; background:#1c2644; display:flex; align-items:center; gap:5px; padding:0 8px; font-size:11px; color:var(--dim); }
+  .dot { width:8px; height:8px; border-radius:50%; background:#3b4870; }
+  .win .body { padding:8px 10px 12px; text-align:center; }
+  .win svg.f { width:120px; height:120px; }
+  .tag { font-weight:700; font-size:14px; }
+  .strip { display:flex; background:#0e1526; border:1px solid var(--edge); border-radius:12px; overflow:hidden;
+           box-shadow:0 10px 30px rgba(0,0,0,.45); }
+  .strip .cell { width:120px; padding:8px 6px 10px; text-align:center; border-right:1px solid var(--edge); }
+  .strip .cell:last-child { border-right:0; }
+  .strip svg.f { width:76px; height:76px; }
+  .strip .who { font-weight:700; font-size:13px; }
+  .strip .t { font-size:11px; color:var(--dim); }
+</style>
+</head>
+<body>
+<h1>Session faces: samples</h1>
+<p>Every face is drawn from the three readings a reply already reports: valence sets the mouth and brows, arousal sets how far the eyes open, and the planning vector sets the gaze (inward planning looks up and aside, outward planning looks at you). Drag the sliders or pick a state; the three styles respond together.</p>
+
+<div class="row">
+  <div class="card sliders">
+    <label><span>Valence</span><span id="vv" class="num"></span></label>
+    <input id="v" type="range" min="-1" max="1" step="0.05" value="0.7">
+    <label><span>Arousal</span><span id="av" class="num"></span></label>
+    <input id="a" type="range" min="0" max="1" step="0.05" value="0.55">
+    <label><span>Planning: internal share</span><span id="pv" class="num"></span></label>
+    <input id="p" type="range" min="0" max="1" step="0.05" value="0.3">
+    <div class="presets" id="presets"></div>
+  </div>
+  <div class="card big"><div class="label">A · Line</div><div id="liveA"></div><div class="sub">a few strokes, no fill</div></div>
+  <div class="card big"><div class="label">B · Soft</div><div id="liveB"></div><div class="sub">a character, in the purple of your status line</div></div>
+  <div class="card big"><div class="label">C · Pixel</div><div id="liveC"></div><div class="sub">a small screen of lit cells</div></div>
+</div>
+
+<h2>The same six states in each style</h2>
+<div class="card" style="display:inline-block">
+  <table id="grid"></table>
+</div>
+
+<h2>The floating window at its real size</h2>
+<p>One window that stays above the others. It shows the session in front, or a strip with every live session. Pick the style to see both forms; they follow the sliders above.</p>
+<div class="presets" id="stylepick" style="margin-bottom:14px"></div>
+<div class="row" style="align-items:center; gap:40px">
+  <div id="win"></div>
+  <div id="strip"></div>
+</div>
+
+<script>
+const INK = '#d3dbea';
+const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+const mix = (c1, c2, t) => {
+  const h = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+  const a = h(c1), b = h(c2);
+  return '#' + a.map((x, i) => Math.round(x + (b[i] - x) * t).toString(16).padStart(2, '0')).join('');
+};
+// Brow tilt: negative valence with high arousal lowers the inner ends (anger),
+// with low arousal raises them (sadness); positive valence lifts them a little.
+const browTilt = (v, a) => v < 0 ? (a > 0.5 ? 1 : -1) * (-v) * 6 : -v * 1.5;
+
+function faceLine(v, a, p, blink) {
+  const open = blink ? 0.05 : 0.25 + 0.75 * a;
+  const ry = 1.2 + 6.3 * open, gx = -3.5 * p, gy = -3 * p;
+  const by = 37 - 5 * a, t = browTilt(v, a);
+  const c = 18 * v, w = 13 + 4 * Math.abs(v), my = 82 - c / 2;
+  return `<svg viewBox="0 0 120 120" class="f" fill="none" stroke="${INK}" stroke-width="3.4" stroke-linecap="round">
+    <circle cx="60" cy="60" r="50"/>
+    <ellipse cx="${42 + gx}" cy="${53 + gy}" rx="5.5" ry="${ry}" fill="${INK}" stroke="none"/>
+    <ellipse cx="${78 + gx}" cy="${53 + gy}" rx="5.5" ry="${ry}" fill="${INK}" stroke="none"/>
+    <path d="M32 ${by - 0.4 * t} L51 ${by + t}"/><path d="M88 ${by - 0.4 * t} L69 ${by + t}"/>
+    <path d="M${60 - w} ${my} Q60 ${my + c} ${60 + w} ${my}"/>
+  </svg>`;
+}
+
+function faceSoft(v, a, p, blink) {
+  const open = blink ? 0.06 : 0.3 + 0.7 * a;
+  const ry = Math.max(1, 10 * open), gx = -4 * p, gy = -3 * p * Math.min(1, ry / 8);
+  const by = 34 - 5 * a, t = browTilt(v, a);
+  const c = 18 * v, w = 13 + 4 * Math.abs(v), my = 84 - c / 2;
+  const head = mix('#a48bf5', '#7c86a6', clamp(-v, 0, 1));
+  const dark = '#2f2363';
+  const smileOpen = v > 0.25 && a > 0.45 && !blink;
+  const mouth = smileOpen
+    ? `<path d="M${60 - w} ${my} Q60 ${my + c * 0.45} ${60 + w} ${my} Q60 ${my + c * (1.1 + a)} ${60 - w} ${my} Z" fill="${dark}"/>`
+    : `<path d="M${60 - w} ${my} Q60 ${my + c} ${60 + w} ${my}" fill="none" stroke="${dark}" stroke-width="4" stroke-linecap="round"/>`;
+  const pr = Math.min(4.6, ry * 0.75);
+  return `<svg viewBox="0 0 120 120" class="f">
+    <rect x="10" y="12" width="100" height="96" rx="42" fill="${head}"/>
+    <ellipse cx="42" cy="30" rx="16" ry="7" fill="#ffffff" opacity="0.13"/>
+    <circle cx="27" cy="76" r="8" fill="#ff8fb0" opacity="${clamp(v, 0, 1) * 0.55}"/>
+    <circle cx="93" cy="76" r="8" fill="#ff8fb0" opacity="${clamp(v, 0, 1) * 0.55}"/>
+    <ellipse cx="42" cy="55" rx="9.5" ry="${ry}" fill="#f4f1ff"/>
+    <ellipse cx="78" cy="55" rx="9.5" ry="${ry}" fill="#f4f1ff"/>
+    <ellipse cx="${42 + gx}" cy="${55 + gy}" rx="4.6" ry="${pr}" fill="${dark}"/>
+    <ellipse cx="${78 + gx}" cy="${55 + gy}" rx="4.6" ry="${pr}" fill="${dark}"/>
+    <g stroke="${dark}" stroke-width="3.6" stroke-linecap="round">
+      <path d="M31 ${by - 0.4 * t} L51 ${by + t}"/><path d="M89 ${by - 0.4 * t} L69 ${by + t}"/>
+    </g>
+    ${mouth}
+  </svg>`;
+}
+
+function facePixel(v, a, p, blink) {
+  const S = 8, X0 = 8, Y0 = 12, lit = '#c4b0ff';
+  const cells = [];
+  const put = (x, y) => cells.push(`<rect x="${X0 + x * S + 0.6}" y="${Y0 + y * S + 0.6}" width="${S - 1.2}" height="${S - 1.2}" rx="1.4"/>`);
+  const h = blink ? 1 : 1 + Math.round(2 * a), dx = p > 0.6 ? -1 : 0;
+  for (const ex of [3, 4, 8, 9]) for (let k = 0; k < h; k++) put(ex + dx, 5 - k);
+  const br = 5 - h - 1;
+  if (v < -0.25) {
+    const angry = a > 0.5;
+    put(3 + dx, br + (angry ? -1 : 0)); put(4 + dx, br + (angry ? 0 : -1));
+    put(9 + dx, br + (angry ? -1 : 0)); put(8 + dx, br + (angry ? 0 : -1));
+  }
+  const base = 9 - Math.round(v);
+  for (let x = 3; x <= 9; x++) {
+    const shape = 1 - ((x - 6) / 3) ** 2;
+    put(x, base + Math.round(2 * v * shape));
+  }
+  return `<svg viewBox="0 0 120 120" class="f">
+    <rect x="3" y="7" width="114" height="106" rx="12" fill="#0b1020" stroke="#3a4672" stroke-width="2"/>
+    <g fill="${lit}">${cells.join('')}</g>
+  </svg>`;
+}
+
+const STYLES = { A: faceLine, B: faceSoft, C: facePixel };
+const PRESETS = [
+  ['Curious & Engaged', 0.7, 0.55, 0.3],
+  ['Absorbed & Steady', 0.8, 0.6, 0.35],
+  ['Routine & Settled', 0.4, 0.2, 0.1],
+  ['Working it out', 0.1, 0.5, 0.8],
+  ['Chastened', -0.3, 0.3, 0.6],
+  ['Frustrated', -0.6, 0.85, 0.4],
+];
+const fmt = x => (x > 0 ? '+' : x < 0 ? '−' : '') + Math.abs(x).toFixed(2);
+
+// static grid
+document.getElementById('grid').innerHTML =
+  '<tr><th></th><th>valence</th><th>arousal</th><th>internal</th><th>A · Line</th><th>B · Soft</th><th>C · Pixel</th></tr>' +
+  PRESETS.map(([n, v, a, p]) => `<tr><td class="name">${n}</td><td class="num">${fmt(v)}</td><td class="num">${a.toFixed(2)}</td><td class="num">${p.toFixed(2)}</td>` +
+    ['A', 'B', 'C'].map(s => `<td>${STYLES[s](v, a, p, false)}</td>`).join('') + '</tr>').join('');
+
+// live part
+const el = id => document.getElementById(id);
+const cur = { v: 0.7, a: 0.55, p: 0.3 }, tgt = { ...cur };
+let blink = false, winStyle = 'B', tagName = PRESETS[0][0];
+const spark = '<svg width="150" height="22" viewBox="0 0 150 22"><polyline fill="none" stroke="#af87ff" stroke-width="2" stroke-linejoin="round" points="2,15 20,13 38,16 56,9 74,11 92,6 110,8 128,5 148,6"/></svg>';
+
+function nearestTag() {
+  let best = null, d = 9;
+  for (const [n, v, a, p] of PRESETS) {
+    const k = (v - tgt.v) ** 2 + (a - tgt.a) ** 2 + 0.3 * (p - tgt.p) ** 2;
+    if (k < d) { d = k; best = n; }
+  }
+  return best;
+}
+function draw() {
+  for (const s of ['A', 'B', 'C']) el('live' + s).innerHTML = STYLES[s](cur.v, cur.a, cur.p, blink);
+  const f = STYLES[winStyle];
+  el('win').innerHTML = `<div class="win"><div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span>&nbsp;Klaus · face-window</div>
+    <div class="body">${f(cur.v, cur.a, cur.p, blink)}<div class="tag">${tagName}</div>
+    <div class="num">${fmt(tgt.v)} · ${tgt.a.toFixed(2)} · in ${tgt.p.toFixed(2)}</div>${spark}</div></div>`;
+  el('strip').innerHTML = `<div class="strip">
+    <div class="cell">${f(cur.v, cur.a, cur.p, blink)}<div class="who">Klaus</div><div class="t">face-window</div></div>
+    <div class="cell">${f(0.8, 0.6, 0.35, blink)}<div class="who">Kaiti</div><div class="t">joint-fits</div></div>
+    <div class="cell">${f(0.4, 0.2, 0.1, false)}<div class="who">Klaus</div><div class="t">peer-message</div></div>
+    <div class="cell">${f(-0.3, 0.3, 0.6, false)}<div class="who">Gaia</div><div class="t">review</div></div></div>`;
+}
+function tick() {
+  let moving = false;
+  for (const k of ['v', 'a', 'p']) {
+    const d = tgt[k] - cur[k];
+    if (Math.abs(d) > 0.004) { cur[k] += d * 0.16; moving = true; } else cur[k] = tgt[k];
+  }
+  if (moving) draw();
+  requestAnimationFrame(tick);
+}
+function readSliders() {
+  tgt.v = +el('v').value; tgt.a = +el('a').value; tgt.p = +el('p').value;
+  el('vv').textContent = fmt(tgt.v); el('av').textContent = tgt.a.toFixed(2); el('pv').textContent = tgt.p.toFixed(2);
+  tagName = nearestTag(); draw();
+}
+for (const id of ['v', 'a', 'p']) el(id).addEventListener('input', readSliders);
+el('presets').innerHTML = PRESETS.map((q, i) => `<button data-i="${i}">${q[0]}</button>`).join('');
+el('presets').addEventListener('click', e => {
+  const i = e.target.dataset.i; if (i === undefined) return;
+  const [, v, a, p] = PRESETS[i]; el('v').value = v; el('a').value = a; el('p').value = p; readSliders();
+});
+function stylePick() {
+  el('stylepick').innerHTML = [['A', 'A · Line'], ['B', 'B · Soft'], ['C', 'C · Pixel']]
+    .map(([k, n]) => `<button data-s="${k}" class="${k === winStyle ? 'on' : ''}">${n}</button>`).join('');
+}
+el('stylepick').addEventListener('click', e => { if (e.target.dataset.s) { winStyle = e.target.dataset.s; stylePick(); draw(); } });
+const q = new URLSearchParams(location.search);
+if (q.get('style')) winStyle = q.get('style');
+stylePick(); readSliders(); tick();
+setInterval(() => { blink = true; draw(); setTimeout(() => { blink = false; draw(); }, 130); }, 4200);
+</script>
+</body>
+</html>

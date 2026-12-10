@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Session faces: design options</title>
+<style>
+  :root { --ground:#121a2e; --panel:#1a2440; --edge:#2a3760; --ink:#d3dbea; --dim:#8e9bb8; --accent:#af87ff; }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:26px 34px 60px; background:var(--ground); color:var(--ink);
+         font:15px/1.5 Lato, -apple-system, "Helvetica Neue", sans-serif; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  h2 { font-size:17px; margin:0 0 2px; color:var(--accent); }
+  p { margin:4px 0 10px; max-width:900px; color:var(--dim); }
+  .opt { background:var(--panel); border:1px solid var(--edge); border-radius:14px; padding:16px 18px 14px; margin-top:22px; }
+  .rowlabel { font-size:12px; color:var(--dim); margin:12px 0 4px; text-transform:uppercase; letter-spacing:.08em; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; }
+  .cell { width:104px; text-align:center; }
+  .cell svg { width:92px; height:92px; display:block; margin:0 auto; }
+  .cell .n { font-size:11.5px; color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .cell .t { font-size:10.5px; color:#6f7c9c; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .minis { display:flex; gap:7px; flex-wrap:wrap; }
+  .minis svg { width:34px; height:34px; }
+  .live { display:flex; gap:22px; align-items:center; flex-wrap:wrap; }
+  .sliders { width:300px; }
+  .sliders label { display:flex; justify-content:space-between; font-size:13px; margin-top:8px; }
+  .sliders input { width:100%; accent-color:var(--accent); }
+  .num { font-variant-numeric:tabular-nums; color:var(--dim); }
+</style>
+</head>
+<body>
+<h1>Session faces: design options with a look per session</h1>
+<p>Klaus and Kaiti each have a base look, and every session gets its own variant, fixed for the life of the session and chosen so that live sessions differ: hair style and color, glasses, and for Klaus a moustache, beard or goatee, for Kaiti earrings or a hairband. The expression still comes from the readings (mouth and brows from valence, eye opening from arousal, gaze from the planning vector). Each option shows six sessions per agent, one session through five states, and the twelve faces at the size of the small grid.</p>
+
+<div class="opt live">
+  <div class="sliders">
+    <label><span>Valence</span><span id="vv" class="num"></span></label>
+    <input id="v" type="range" min="-1" max="1" step="0.05" value="0.7">
+    <label><span>Arousal</span><span id="av" class="num"></span></label>
+    <input id="a" type="range" min="0" max="1" step="0.05" value="0.55">
+    <label><span>Planning: internal share</span><span id="pv" class="num"></span></label>
+    <input id="p" type="range" min="0" max="1" step="0.05" value="0.3">
+  </div>
+  <p style="max-width:520px">The sliders set the expression of the rows of sessions in all four options, so you can see how hair, glasses and beards behave when the face changes.</p>
+</div>
+
+<div id="options"></div>
+
+<script>
+const INK = '#d3dbea', PANEL = '#1a2440';
+const AGENT = {
+  klaus: { name: 'Klaus', color: '#a48bf5', dark: '#2f2363' },
+  kaiti: { name: 'Kaiti', color: '#63c2ba', dark: '#103f3b' },
+};
+const HAIR = ['#2b2320', '#5a3a22', '#8a5a2b', '#d9b45a', '#b5532a', '#9aa0ad', '#e8e4da'];
+const HAIR_NAME = ['black', 'brown', 'chestnut', 'blond', 'red', 'grey', 'white'];
+const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+const mix = (c1, c2, t) => {
+  const h = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+  const a = h(c1), b = h(c2);
+  return '#' + a.map((x, i) => Math.round(x + (b[i] - x) * t).toString(16).padStart(2, '0')).join('');
+};
+const browTilt = (v, a) => v < 0 ? (a > 0.5 ? 1 : -1) * (-v) * 6 : -v * 1.5;
+
+// The look of a session: a fixed draw from its id.
+function hash(s) { let h = 2166136261; for (const c of s) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+function rng(seed) {
+  return () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+}
+function traits(agent, id) {
+  const r = rng(hash(agent + ':' + id)), pick = a => a[Math.floor(r() * a.length)];
+  const h = Math.floor(r() * HAIR.length);
+  const t = { agent, hair: HAIR[h], hairName: HAIR_NAME[h] };
+  if (agent === 'klaus') {
+    t.style = pick(['crop', 'sidepart', 'curly', 'spiky', 'buzz']);
+    t.facial = pick(['none', 'none', 'moustache', 'beard', 'goatee']);
+    t.extra = 'none';
+  } else {
+    t.style = pick(['bob', 'long', 'ponytail', 'bun', 'curly']);
+    t.facial = 'none';
+    t.extra = pick(['none', 'none', 'earrings', 'band']);
+  }
+  t.glasses = pick(['none', 'none', 'none', 'round', 'square']);
+  return t;
+}
+const describe = t => [t.hairName + ' ' + t.style, t.glasses !== 'none' ? t.glasses + ' glasses' : '', t.facial !== 'none' ? t.facial : '', t.extra !== 'none' ? t.extra : '']
+  .filter(Boolean).join(', ');
+
+// Hair in the coordinates of the portrait head (ellipse at 60,50, 31 by 34).
+function hair(t, outline) {
+  const f = `fill="${t.hair}"` + (outline ? ` stroke="${INK}" stroke-width="1.4" stroke-linejoin="round"` : '');
+  const dots = pts => pts.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" ${f}/>`).join('');
+  const crop = `<path d="M29 44 Q27 14 60 13 Q93 14 91 44 Q86 28 60 27 Q34 28 29 44 Z" ${f}/>`;
+  const fringe = `<path d="M29 44 Q30 16 60 15 Q90 16 91 44 Q76 30 60 31 Q44 30 29 44 Z" ${f}/>`;
+  const swept = `<path d="M28 46 Q24 12 62 12 Q96 14 92 46 Q90 30 72 27 Q48 36 28 46 Z" ${f}/>`;
+  switch (t.style) {
+    case 'crop': return { back: '', front: crop };
+    case 'sidepart': return { back: '', front: swept };
+    case 'curly':
+      if (t.agent === 'klaus') return { back: '', front: dots([[33, 32, 9], [42, 22, 9], [55, 16, 9], [68, 16, 9], [80, 23, 9], [88, 33, 9]]) };
+      return { back: dots([[25, 40, 11], [23, 56, 11], [27, 72, 11], [95, 40, 11], [97, 56, 11], [93, 72, 11], [36, 24, 11], [50, 15, 11], [70, 15, 11], [84, 24, 11]]),
+               front: dots([[40, 28, 7], [52, 23, 7], [64, 22, 7], [76, 26, 7]]) };
+    case 'spiky': return { back: '', front: `<polygon points="29,44 31,22 40,30 44,12 54,26 60,8 67,26 77,12 80,30 89,22 91,44 80,32 60,28 40,32" ${f}/>` };
+    case 'buzz': return { back: '', front: `<path d="M30 42 Q30 17 60 16 Q90 17 90 42 Q84 26 60 25 Q36 26 30 42 Z" ${f} opacity="0.6"/>` };
+    case 'bob': return { back: `<path d="M24 50 Q22 10 60 10 Q98 10 96 50 L98 80 Q90 86 84 80 L84 50 L36 50 L36 80 Q30 86 22 80 Z" ${f}/>`, front: fringe };
+    case 'long': return { back: `<path d="M24 50 Q22 10 60 10 Q98 10 96 50 L100 104 Q90 108 82 102 L84 50 L36 50 L38 102 Q30 108 20 104 Z" ${f}/>`, front: swept };
+    case 'ponytail': return { back: `<ellipse cx="98" cy="58" rx="9" ry="23" transform="rotate(-14 98 58)" ${f}/><circle cx="91" cy="36" r="6" ${f}/>`, front: crop };
+    case 'bun': return { back: `<circle cx="60" cy="9" r="12" ${f}/>`, front: fringe };
+  }
+  return { back: '', front: '' };
+}
+
+// Options B (Portrait) and C (Ink): a head and shoulders. Ink draws the same figure in outline.
+function portrait(t, v, a, p, blink, ink) {
+  const ag = AGENT[t.agent], skin = ink ? PANEL : '#e3bd9c', shade = '#c79a7a', dark = ink ? INK : '#2a2330';
+  const line = ink ? `stroke="${INK}" stroke-width="1.8"` : '';
+  const open = blink ? 0.08 : 0.3 + 0.7 * a, ry = Math.max(0.8, 6.2 * open);
+  const gx = -2.4 * p, gy = -1.8 * p * Math.min(1, ry / 5);
+  const by = 38 - 3.5 * a, tl = browTilt(v, a) * 0.6;
+  const c = 13 * v, w = 9 + 3 * Math.abs(v), my = 70 + (t.facial === 'moustache' ? 2 : 0) - c / 2;
+  const h = hair(t, ink);
+  const eyes = ink
+    ? [48, 72].map(x => `<ellipse cx="${x + gx}" cy="${50 + gy}" rx="3.3" ry="${Math.max(0.8, 4.6 * open)}" fill="${INK}"/>`).join('')
+    : [48, 72].map(x => `<ellipse cx="${x}" cy="50" rx="6.4" ry="${ry}" fill="#fbf8f4"/><ellipse cx="${x + gx}" cy="${50 + gy}" rx="3" ry="${Math.min(3, ry * 0.75)}" fill="${dark}"/>`).join('');
+  const mouth = (v > 0.25 && a > 0.45 && !blink)
+    ? `<path d="M${60 - w} ${my} Q60 ${my + c * 0.45} ${60 + w} ${my} Q60 ${my + c * (1.1 + a)} ${60 - w} ${my} Z" fill="${ink ? PANEL : '#5a2a33'}" ${ink ? `stroke="${INK}" stroke-width="1.8" stroke-linejoin="round"` : ''}/>`
+    : `<path d="M${60 - w} ${my} Q60 ${my + c} ${60 + w} ${my}" fill="none" stroke="${dark}" stroke-width="2.6" stroke-linecap="round"/>`;
+  const facial = t.facial === 'moustache' ? `<path d="M50 62 Q55 58 60 61 Q65 58 70 62 Q65 66 60 63.5 Q55 66 50 62 Z" fill="${t.hair}" ${ink ? `stroke="${INK}" stroke-width="1"` : ''}/>`
+    : t.facial === 'beard' ? `<path d="M30 56 Q31 87 60 87 Q89 87 90 56 Q85 79 60 80 Q35 79 30 56 Z" fill="${t.hair}" ${ink ? `stroke="${INK}" stroke-width="1.2"` : ''}/>`
+    : t.facial === 'goatee' ? `<ellipse cx="60" cy="81" rx="8" ry="4.6" fill="${t.hair}" ${ink ? `stroke="${INK}" stroke-width="1"` : ''}/>` : '';
+  const glasses = t.glasses === 'round'
+    ? `<g fill="rgba(255,255,255,.07)" stroke="${dark}" stroke-width="1.9"><circle cx="48" cy="50" r="9.6"/><circle cx="72" cy="50" r="9.6"/><path d="M57.6 50 L62.4 50" fill="none"/></g>`
+    : t.glasses === 'square'
+    ? `<g fill="rgba(255,255,255,.07)" stroke="${dark}" stroke-width="1.9"><rect x="38.5" y="42.5" width="19" height="15" rx="4"/><rect x="62.5" y="42.5" width="19" height="15" rx="4"/><path d="M57.5 50 L62.5 50" fill="none"/></g>` : '';
+  const lashes = t.agent === 'kaiti' ? `<g stroke="${dark}" stroke-width="1.6" stroke-linecap="round"><path d="M41.5 48 L38.5 45"/><path d="M78.5 48 L81.5 45"/></g>` : '';
+  const extra = t.extra === 'earrings' ? `<circle cx="28.5" cy="62" r="3" fill="#e8c36a"/><circle cx="91.5" cy="62" r="3" fill="#e8c36a"/>`
+    : t.extra === 'band' ? `<path d="M31 33 Q60 13 89 33" fill="none" stroke="#ff8fb0" stroke-width="3.6" stroke-linecap="round"/>` : '';
+  return `<svg viewBox="0 0 120 120">
+    ${h.back}
+    <path d="M14 122 Q16 96 44 92 L76 92 Q104 96 106 122 Z" fill="${ink ? PANEL : ag.color}" ${ink ? `stroke="${ag.color}" stroke-width="2.4"` : ''}/>
+    <rect x="50" y="76" width="20" height="20" rx="8" fill="${ink ? PANEL : shade}" ${line}/>
+    <circle cx="29" cy="54" r="5" fill="${ink ? PANEL : shade}" ${line}/><circle cx="91" cy="54" r="5" fill="${ink ? PANEL : shade}" ${line}/>
+    <ellipse cx="60" cy="50" rx="31" ry="34" fill="${skin}" ${line}/>
+    ${ink ? '' : `<circle cx="41" cy="62" r="5" fill="#e98a8a" opacity="${clamp(v, 0, 1) * 0.5}"/><circle cx="79" cy="62" r="5" fill="#e98a8a" opacity="${clamp(v, 0, 1) * 0.5}"/>`}
+    ${eyes}
+    <g stroke="${dark}" stroke-width="2.4" stroke-linecap="round"><path d="M41 ${by - 0.4 * tl} L55 ${by + tl}"/><path d="M79 ${by - 0.4 * tl} L65 ${by + tl}"/></g>
+    <path d="M57.5 58 Q60 61.5 63 58" fill="none" stroke="${ink ? INK : shade}" stroke-width="1.8" stroke-linecap="round"/>
+    ${t.facial === 'moustache' ? '' : facial}
+    ${mouth}
+    ${t.facial === 'moustache' ? facial : ''}
+    ${h.front}${extra}${glasses}${lashes}
+  </svg>`;
+}
+
+// Option A (Soft): the present face, a rounded head in the agent's color, with hair and accessories.
+function soft(t, v, a, p, blink) {
+  const ag = AGENT[t.agent], dark = ag.dark, fy = 4;
+  const open = blink ? 0.06 : 0.3 + 0.7 * a, ry = Math.max(1, 10 * open);
+  const gx = -4 * p, gy = -3 * p * Math.min(1, ry / 8);
+  const by = 34 + fy - 5 * a, tl = browTilt(v, a);
+  const c = 18 * v, w = 13 + 4 * Math.abs(v), my = 84 + fy + (t.facial === 'moustache' ? 3 : 0) - c / 2;
+  const head = mix(ag.color, '#7c86a6', clamp(-v, 0, 1) * 0.8);
+  const h = hair(t, false), tr = 'transform="translate(60 12) scale(1.61 1.2) translate(-60 -16)"';
+  const ey = 55 + fy;
+  const mouth = (v > 0.25 && a > 0.45 && !blink)
+    ? `<path d="M${60 - w} ${my} Q60 ${my + c * 0.45} ${60 + w} ${my} Q60 ${my + c * (0.9 + 0.8 * a)} ${60 - w} ${my} Z" fill="${dark}"/>`
+    : `<path d="M${60 - w} ${my} Q60 ${my + c} ${60 + w} ${my}" fill="none" stroke="${dark}" stroke-width="4" stroke-linecap="round"/>`;
+  const facial = t.facial === 'moustache' ? `<path d="M45 76 Q53 68 60 74 Q67 68 75 76 Q67 82 60 78 Q53 82 45 76 Z" fill="${t.hair}"/>`
+    : t.facial === 'beard' ? `<path d="M10 70 L10 112 L110 112 L110 70 Q100 103 60 104 Q20 103 10 70 Z" fill="${t.hair}" clip-path="url(#softhead)"/>`
+    : t.facial === 'goatee' ? `<ellipse cx="60" cy="104" rx="11" ry="5" fill="${t.hair}" clip-path="url(#softhead)"/>` : '';
+  const glasses = t.glasses === 'round'
+    ? `<g fill="rgba(255,255,255,.1)" stroke="${dark}" stroke-width="2.8"><circle cx="42" cy="${ey}" r="14"/><circle cx="78" cy="${ey}" r="14"/><path d="M56 ${ey} L64 ${ey}" fill="none"/></g>`
+    : t.glasses === 'square'
+    ? `<g fill="rgba(255,255,255,.1)" stroke="${dark}" stroke-width="2.8"><rect x="28" y="${ey - 12}" width="28" height="24" rx="6"/><rect x="64" y="${ey - 12}" width="28" height="24" rx="6"/><path d="M56 ${ey} L64 ${ey}" fill="none"/></g>` : '';
+  const lashes = t.agent === 'kaiti' ? `<g stroke="${dark}" stroke-width="2.6" stroke-linecap="round"><path d="M32 ${ey - 3} L27 ${ey - 8}"/><path d="M88 ${ey - 3} L93 ${ey - 8}"/></g>` : '';
+  const extra = t.extra === 'earrings' ? `<circle cx="9" cy="80" r="4.2" fill="#e8c36a"/><circle cx="111" cy="80" r="4.2" fill="#e8c36a"/>`
+    : t.extra === 'band' ? `<g ${tr}><path d="M31 33 Q60 13 89 33" fill="none" stroke="#ff8fb0" stroke-width="3.2" stroke-linecap="round"/></g>` : '';
+  const pr = Math.min(4.6, ry * 0.75);
+  return `<svg viewBox="0 -6 120 132">
+    <defs><clipPath id="softhead"><rect x="10" y="12" width="100" height="96" rx="42"/></clipPath></defs>
+    <g ${tr}>${h.back}</g>
+    <rect x="10" y="12" width="100" height="96" rx="42" fill="${head}"/>
+    <circle cx="27" cy="${76 + fy}" r="8" fill="#ff8fb0" opacity="${clamp(v, 0, 1) * 0.55}"/>
+    <circle cx="93" cy="${76 + fy}" r="8" fill="#ff8fb0" opacity="${clamp(v, 0, 1) * 0.55}"/>
+    <ellipse cx="42" cy="${ey}" rx="9.5" ry="${ry}" fill="#f4f1ff"/><ellipse cx="78" cy="${ey}" rx="9.5" ry="${ry}" fill="#f4f1ff"/>
+    <ellipse cx="${42 + gx}" cy="${ey + gy}" rx="4.6" ry="${pr}" fill="${dark}"/><ellipse cx="${78 + gx}" cy="${ey + gy}" rx="4.6" ry="${pr}" fill="${dark}"/>
+    <g stroke="${dark}" stroke-width="3.6" stroke-linecap="round"><path d="M31 ${by - 0.4 * tl} L51 ${by + tl}"/><path d="M89 ${by - 0.4 * tl} L69 ${by + tl}"/></g>
+    ${t.facial === 'moustache' ? '' : facial}
+    ${mouth}
+    ${t.facial === 'moustache' ? facial : ''}
+    <g ${tr}>${h.front}</g>${extra}${glasses}${lashes}
+  </svg>`;
+}
+
+// Option D (Pixel): a 14 by 14 grid of cells.
+function pixel(t, v, a, p, blink) {
+  const ag = AGENT[t.agent], S = 8, O = 4, cells = [];
+  const put = (x, y, fill, o = 1) => cells.push(`<rect x="${O + x * S}" y="${O + y * S}" width="${S}" height="${S}" fill="${fill}" opacity="${o}"/>`);
+  const head = mix(ag.color, '#7c86a6', clamp(-v, 0, 1) * 0.8), dark = ag.dark, H = t.hair;
+  const span = (x0, x1, y, fill, o) => { for (let x = x0; x <= x1; x++) put(x, y, fill, o); };
+  const k = t.agent === 'kaiti';
+  // back hair
+  if (t.style === 'bob') for (let y = 3; y <= 9; y++) { put(1, y, H); put(12, y, H); }
+  if (t.style === 'long') for (let y = 3; y <= 13; y++) { put(1, y, H); put(12, y, H); }
+  if (t.style === 'ponytail') for (let y = 2; y <= 8; y++) { put(12, y, H); if (y > 3) put(13, y, H); }
+  if (t.style === 'curly' && k) for (let y = 2; y <= 10; y++) { put(y % 2 ? 0 : 1, y, H); put(y % 2 ? 13 : 12, y, H); put(1, y, H); put(12, y, H); }
+  // head
+  for (let y = 2; y <= 12; y++) span(y === 2 || y === 12 ? 3 : 2, y === 2 || y === 12 ? 10 : 11, y, head);
+  // top hair
+  if (t.style === 'buzz') span(3, 10, 2, H, 0.6);
+  else { span(3, 10, 1, H); span(2, 11, 2, H); put(2, 3, H); put(11, 3, H); }
+  if (t.style === 'sidepart' || t.style === 'long') span(2, 6, 3, H);
+  if (t.style === 'bob' || t.style === 'bun' || t.style === 'crop' || t.style === 'ponytail') span(3, 10, 3, H);
+  if (t.style === 'spiky') for (let x = 3; x <= 10; x += 2) put(x, 0, H);
+  if (t.style === 'curly') { for (let x = 2; x <= 11; x += 2) put(x, 0, H); put(1, 2, H); put(12, 2, H); span(3, 10, 3, H, 1); }
+  if (t.style === 'bun') { span(6, 7, 0, H); span(5, 8, -0.5, H); }
+  if (t.extra === 'band') span(2, 11, 2, '#ff8fb0');
+  // eyes
+  const eh = blink ? 1 : 1 + Math.round(a), dx = p > 0.6 ? -1 : 0;
+  for (const ex of [4, 9]) for (let i = 0; i < eh; i++) put(ex + dx, 7 - i, dark);
+  if (v < -0.25) { const up = a > 0.5 ? 0 : -1; put(4 + dx, 6 - eh + (up ? 0 : 0), dark, 0.0); }
+  if (t.glasses !== 'none') for (const ex of [4, 9]) {
+    for (let x = ex - 1; x <= ex + 1; x++) { put(x, 5, dark, 0.75); put(x, 8, dark, 0.75); }
+    put(ex - 1, 6, dark, 0.75); put(ex - 1, 7, dark, 0.75); put(ex + 1, 6, dark, 0.75); put(ex + 1, 7, dark, 0.75);
+  }
+  if (t.glasses !== 'none') span(6, 7, 6, dark, 0.75);
+  if (t.extra === 'earrings') { put(1, 9, '#e8c36a'); put(12, 9, '#e8c36a'); }
+  // beard, mouth, moustache
+  if (t.facial === 'beard') { span(2, 11, 11, H); span(3, 10, 12, H); put(2, 10, H); put(11, 10, H); }
+  if (t.facial === 'goatee') span(6, 7, 12, H);
+  const lvl = v > 0.3 ? 1 : v < -0.25 ? -1 : 0, mc = t.facial === 'beard' ? '#f4f1ff' : dark;
+  span(5, 8, 10 + (lvl > 0 ? 1 : 0), mc);
+  if (lvl > 0) { put(4, 10, mc); put(9, 10, mc); }
+  if (lvl < 0) { put(4, 11, mc); put(9, 11, mc); }
+  if (t.facial === 'moustache') span(5, 8, 9, H);
+  return `<svg viewBox="0 0 120 120" shape-rendering="crispEdges">${cells.join('')}</svg>`;
+}
+
+const OPTIONS = [
+  ['A · Soft, with hair', 'The face you have now: a rounded head in the agent’s color (Klaus purple, Kaiti teal), with hair and accessories on top. The agent is told by the color, the session by the hair.', soft],
+  ['B · Portrait', 'Head and shoulders, closer to a person. The agent’s color moves to the shirt; Kaiti has lashes and longer hair, Klaus short hair and sometimes a beard.', (t, v, a, p, b) => portrait(t, v, a, p, b, false)],
+  ['C · Ink', 'The portrait drawn in outline on the dark ground, with only the hair filled and the shirt outlined in the agent’s color. The quietest of the four.', (t, v, a, p, b) => portrait(t, v, a, p, b, true)],
+  ['D · Pixel', 'A small grid of cells in the agent’s color with pixel hair, glasses and beards.', pixel],
+];
+const SESSIONS = {
+  klaus: ['face-window', 'paper-draft', 'data-pipeline', 'website', 'dashboard', 'review', 'firmware', 'grant'],
+  kaiti: ['paper-draft', 'simulations', 'figures', 'proofs', 'referee-reply', 'second-desk', 'animatic', 'review'],
+};
+const STATES = [['Delighted', 0.9, 0.8, 0.2], ['Engaged', 0.6, 0.55, 0.3], ['Working it out', 0.1, 0.5, 0.85], ['Chastened', -0.3, 0.3, 0.6], ['Frustrated', -0.7, 0.85, 0.4]];
+// Six looks per agent for the sample, spread over the traits so that the sessions differ.
+// A real build would start from the draw by session id and keep live sessions distinct.
+function sampleLooks(agent) {
+  const k = agent === 'klaus';
+  const styles = k ? ['sidepart', 'curly', 'crop', 'spiky', 'buzz', 'crop'] : ['long', 'bob', 'ponytail', 'bun', 'curly', 'bob'];
+  const hairs = k ? [2, 0, 5, 3, 1, 4] : [3, 0, 4, 1, 6, 2];
+  const glasses = k ? ['none', 'round', 'none', 'none', 'square', 'none'] : ['none', 'none', 'round', 'none', 'none', 'square'];
+  const facial = ['none', 'none', 'moustache', 'goatee', 'none', 'beard'];
+  const extra = ['earrings', 'none', 'band', 'none', 'none', 'earrings'];
+  return SESSIONS[agent].slice(0, 6).map((id, i) => [id, {
+    agent, hair: HAIR[hairs[i]], hairName: HAIR_NAME[hairs[i]], style: styles[i], glasses: glasses[i],
+    facial: k ? facial[i] : 'none', extra: k ? 'none' : extra[i] }]);
+}
+const LOOKS = { klaus: sampleLooks('klaus'), kaiti: sampleLooks('kaiti') };
+const el = id => document.getElementById(id);
+
+function render() {
+  const v = +el('v').value, a = +el('a').value, p = +el('p').value;
+  el('vv').textContent = (v > 0 ? '+' : '') + v.toFixed(2); el('av').textContent = a.toFixed(2); el('pv').textContent = p.toFixed(2);
+  el('options').innerHTML = OPTIONS.map(([title, text, draw]) => {
+    const row = agent => `<div class="rowlabel">${AGENT[agent].name}: six sessions</div><div class="row">` +
+      LOOKS[agent].map(([id, t]) => `<div class="cell">${draw(t, v, a, p, false)}<div class="n">${id}</div><div class="t">${describe(t)}</div></div>`).join('') + '</div>';
+    const states = agent => { const t = LOOKS[agent][2];
+      return STATES.map(([n, sv, sa, sp]) => `<div class="cell">${draw(t[1], sv, sa, sp, false)}<div class="n">${n}</div></div>`).join(''); };
+    const minis = ['klaus', 'kaiti'].map(agent => LOOKS[agent].map(([, t]) => draw(t, v, a, p, false)).join('')).join('');
+    return `<div class="opt"><h2>${title}</h2><p>${text}</p>${row('klaus')}${row('kaiti')}
+      <div class="rowlabel">One Klaus session and one Kaiti session through five states</div><div class="row">${states('klaus')}</div><div class="row" style="margin-top:8px">${states('kaiti')}</div>
+      <div class="rowlabel">At the size of the small grid</div><div class="minis">${minis}</div></div>`;
+  }).join('');
+}
+for (const id of ['v', 'a', 'p']) el(id).addEventListener('input', render);
+render();
+</script>
+</body>
+</html>

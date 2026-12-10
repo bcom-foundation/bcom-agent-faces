@@ -1,0 +1,152 @@
+"""python3 -m unittest discover tests — the hook, the reporting command and the status
+line, run against a temporary settings file and data folder."""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BLOCK = ("Done.\n\n> **How AI feel:** 🧐  \n> **Valence:** +0.7 | **Arousal:** 0.55 | **Tag:** Curious & Engaged  \n"
+         "> **Planning Vector:** Internal 0.3 / External 0.7\n")
+
+
+def line(obj):
+    return json.dumps(obj) + "\n"
+
+
+class Case(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.data = os.path.join(self.tmp.name, "data")
+        self.conf = os.path.join(self.tmp.name, "config.json")
+        with open(self.conf, "w") as f:
+            json.dump({"data": self.data, "claudeAgent": "tester"}, f)
+        self.env = dict(os.environ, AGENT_FACES_CONFIG=self.conf, CLAUDE_CODE_SESSION_ID="s-1")
+        self.env.pop("FACE_STYLE", None)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_script(self, name, *args, stdin="", env=None):
+        return subprocess.run([sys.executable, os.path.join(ROOT, name), *args], input=stdin,
+                              capture_output=True, text=True, env=env or self.env)
+
+    def records(self, agent="tester"):
+        path = os.path.join(self.data, agent, "interaction_log.jsonl")
+        if not os.path.exists(path):
+            return []
+        with open(path) as f:
+            return [json.loads(x) for x in f if x.strip()]
+
+    def transcript(self, *rows):
+        path = os.path.join(self.tmp.name, "t.jsonl")
+        with open(path, "w") as f:
+            f.writelines(line(r) for r in rows)
+        return path
+
+    @staticmethod
+    def user(text):
+        return {"type": "user", "origin": {"kind": "human"}, "message": {"role": "user", "content": text}}
+
+    @staticmethod
+    def assistant(text):
+        return {"type": "assistant", "message": {"content": [{"type": "text", "text": text}]}}
+
+    # --- feel.py
+    def test_feel_logs_under_the_configured_agent(self):
+        r = self.run_script("feel.py", "+0.7", "0.55", "0.3", "🧐", "Curious", "&", "Engaged", "--goal", "ship it")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertRegex(r.stdout.strip(), r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d \S+$")
+        (rec,) = self.records()
+        self.assertEqual((rec["valence"], rec["arousal"], rec["internal"], rec["external"]), (0.7, 0.55, 0.3, 0.7))
+        self.assertEqual((rec["tag"], rec["emoji"], rec["session"], rec["goal"], rec["via"]), ("Curious & Engaged", "🧐", "s-1", "ship it", "feel"))
+
+    def test_feel_accepts_a_typographic_minus_and_rejects_values_out_of_range(self):
+        self.assertEqual(self.run_script("feel.py", "−0.4", "0.8", "0.5", "😤", "Stuck").returncode, 0)
+        self.assertEqual(self.records()[0]["valence"], -0.4)
+        self.assertNotEqual(self.run_script("feel.py", "1.4", "0.5", "0.3", "x", "y").returncode, 0)
+        self.assertEqual(len(self.records()), 1)
+
+    def test_feel_without_a_session_logs_nothing(self):
+        env = dict(self.env); env.pop("CLAUDE_CODE_SESSION_ID")
+        self.assertNotEqual(self.run_script("feel.py", "0.5", "0.5", "0.3", "x", "y", env=env).returncode, 0)
+        self.assertEqual(self.records(), [])
+
+    # --- log_valence.py
+    def hook(self, payload, agent="tester"):
+        r = self.run_script("log_valence.py", agent, stdin=json.dumps(payload))
+        self.assertEqual(r.returncode, 0)
+        return r
+
+    def test_hook_logs_the_block_of_the_reply_it_is_given(self):
+        self.hook({"session_id": "s-2", "cwd": "/w", "last_assistant_message": "Goal as I understand it: test it.\n" + BLOCK})
+        (rec,) = self.records()
+        self.assertEqual((rec["valence"], rec["arousal"], rec["tag"], rec["internal"], rec["session"], rec["goal"]),
+                         (0.7, 0.55, "Curious & Engaged", 0.3, "s-2", "test it."))
+
+    def test_hook_reads_the_block_from_the_transcript(self):
+        t = self.transcript(self.user("hello"), self.assistant(BLOCK))
+        self.hook({"session_id": "s-3", "transcript_path": t})
+        self.assertEqual(len(self.records()), 1)
+
+    def test_hook_does_not_reach_back_into_an_earlier_turn(self):
+        t = self.transcript(self.user("first"), self.assistant(BLOCK), self.user("second"), self.assistant("No block here."))
+        self.hook({"session_id": "s-4", "transcript_path": t, "last_assistant_message": "No block here."})
+        self.assertEqual(self.records(), [])
+
+    def test_hook_ignores_the_block_inside_a_tool_result_or_a_user_message(self):
+        tool = {"type": "user", "message": {"content": [{"type": "tool_result", "content": BLOCK}]}}
+        t = self.transcript(self.user("please write " + BLOCK), tool, self.assistant("Done, no block."))
+        self.hook({"session_id": "s-5", "transcript_path": t})
+        self.assertEqual(self.records(), [])
+
+    def test_hook_keeps_one_line_when_stop_fires_twice(self):
+        payload = {"session_id": "s-6", "last_assistant_message": BLOCK}
+        self.hook(payload); self.hook(payload)
+        self.assertEqual(len(self.records()), 1)
+
+    def test_hook_survives_bad_input(self):
+        r = self.run_script("log_valence.py", "tester", stdin="not json")
+        self.assertEqual((r.returncode, self.records()), (0, []))
+
+    # --- statusline_face.py
+    def status(self, session="s-1", *args):
+        payload = {"session_id": session, "workspace": {"current_dir": "/x/project"}, "model": {"display_name": "Model"}}
+        out = self.run_script("statusline_face.py", *args, stdin=json.dumps(payload)).stdout
+        return __import__("re").sub(r"\x1b\[[0-9;]*m", "", out)
+
+    def test_status_line_before_any_reading(self):
+        self.assertEqual(self.status(), "▌ project  ·  Model    (· ·)  no reading yet")
+
+    def test_status_line_shows_face_values_and_arrows(self):
+        self.run_script("feel.py", "0.3", "0.6", "0.3", "🙂", "Fine")
+        self.run_script("feel.py", "0.8", "0.6", "0.2", "😄", "Glad")
+        self.assertEqual(self.status(), "▌ project  ·  Model    😄 (◕▽◕)  Glad    V: +0.8 ↗  A: 0.6 →    Plan: in 0.2 / out 0.8")
+        self.run_script("feel.py", "-0.5", "0.2", "0.8", "😞", "Low")
+        self.assertEqual(self.status(), "▌ project  ·  Model    😞 (◔︵◔)  Low    V: −0.5 ↘  A: 0.2 ↘    Plan: in 0.8 / out 0.2")
+        self.assertIn("no reading yet", self.status("another-session"))
+
+    def test_status_line_links_the_face_when_the_toggle_applet_exists(self):
+        self.run_script("feel.py", "0.8", "0.6", "0.2", "😄", "Glad")
+        self.assertNotIn("\x1b]8;;", self.run_script("statusline_face.py", stdin=json.dumps({"session_id": "s-1"})).stdout)
+        applet = os.path.join(self.tmp.name, "FacesToggle.app")
+        os.mkdir(applet)
+        out = self.run_script("statusline_face.py", stdin=json.dumps({"session_id": "s-1"})).stdout
+        self.assertIn("\x1b]8;;file://" + applet + "\a", out)
+        self.assertEqual(out.count("\x1b]8;;"), 2)                       # opened and closed
+        self.assertIn("(◕▽◕)", out.split("\x1b]8;;")[1])                  # the face is the linked text
+        agy = json.dumps({"session_id": "s-1", "conversation_id": "s-1"})     # Antigravity: no link
+        self.assertNotIn("\x1b]8;;", self.run_script("statusline_face.py", stdin=agy).stdout)
+        with open(self.conf, "w") as f:
+            json.dump({"data": self.data, "claudeAgent": "tester", "statusClick": False}, f)
+        self.assertNotIn("\x1b]8;;", self.run_script("statusline_face.py", stdin=json.dumps({"session_id": "s-1"})).stdout)
+
+    def test_status_line_prints_nothing_on_bad_input(self):
+        r = self.run_script("statusline_face.py", stdin="garbage")
+        self.assertEqual((r.returncode, r.stdout), (0, ""))
+
+
+if __name__ == "__main__":
+    unittest.main()

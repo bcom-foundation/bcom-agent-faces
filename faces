@@ -1,0 +1,71 @@
+#!/bin/bash
+# Turn the floating face window on and off.
+#
+#   faces on | off | toggle | status
+#   faces login on | off      start it at every login, or stop doing so
+#   faces click on | off      make the face in the Claude Code status line a link that
+#                             toggles the window (Cmd+click)
+#
+# The window can also be hidden, shown and quit from its menu-bar icon.
+DIR="$(cd "$(dirname "$(readlink -f "$0" 2>/dev/null || echo "$0")")" && pwd)"
+LABEL="one.bcom.agent-faces"
+PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
+CONF="${AGENT_FACES_CONFIG:-$HOME/.agent-faces/config.json}"
+# A terminal can open a link but cannot run a command, so the status line links to a
+# one-line application that runs "faces toggle". statusline_face.py links to it if it exists.
+APPLET="$(dirname "$CONF")/FacesToggle.app"
+# The window's main process: its command line ends with the Electron binary and this folder.
+# (A plain search for the folder would also match any shell whose command mentions it, and
+# the search itself, which is why awk's own line is skipped.)
+pids() {
+  /bin/ps -axo pid=,command= | /usr/bin/awk -v t="/Electron $DIR/window" \
+    '{ line = $0; sub(/^ *[0-9]+ /, "", line); if (line !~ /^[^ ]*awk / && substr(line, length(line) - length(t) + 1) == t) print $1 }'
+}
+running() { [ -n "$(pids)" ]; }
+start() {
+  running && return 0
+  nohup "$DIR/window/run.sh" >/dev/null 2>"${TMPDIR:-/tmp}/agent-faces.err" &
+  for _ in 1 2 3 4 5 6 7 8 9 10; do sleep 0.3; running && return 0; done
+  echo "The window did not start:" >&2; cat "${TMPDIR:-/tmp}/agent-faces.err" >&2; return 1
+}
+stop() { for p in $(pids); do kill "$p" 2>/dev/null; done; return 0; }
+
+case "$1" in
+  on) start ;;
+  off) stop ;;
+  toggle) if running; then stop; else start; fi ;;
+  status)
+    if running; then echo "on"; else echo "off"; fi
+    if [ -f "$PLIST" ]; then echo "starts at login"; else echo "does not start at login"; fi ;;
+  login)
+    case "$2" in
+      on)
+        mkdir -p "$(dirname "$PLIST")"
+        cat > "$PLIST" <<P
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>$LABEL</string>
+  <key>ProgramArguments</key><array><string>$DIR/window/run.sh</string></array>
+  <key>RunAtLoad</key><true/>
+  <key>ProcessType</key><string>Interactive</string>
+</dict></plist>
+P
+        echo "The window will start at login." ;;
+      off) rm -f "$PLIST"; echo "The window will not start at login." ;;
+      *) [ -f "$PLIST" ] && echo "on" || echo "off" ;;
+    esac ;;
+  click)
+    case "$2" in
+      on)
+        mkdir -p "$(dirname "$APPLET")" && rm -rf "$APPLET"
+        /usr/bin/osacompile -o "$APPLET" -e "do shell script \"'$DIR/faces' toggle\"" || exit 1
+        # No Dock icon while it runs; the changed Info.plist needs a fresh signature.
+        /usr/libexec/PlistBuddy -c "Add :LSUIElement bool true" "$APPLET/Contents/Info.plist" >/dev/null
+        /usr/bin/codesign --force -s - "$APPLET" 2>/dev/null
+        echo "Cmd+click the face in the status line to show or quit the window." ;;
+      off) rm -rf "$APPLET"; echo "The face in the status line is no longer a link." ;;
+      *) [ -d "$APPLET" ] && echo "on" || echo "off" ;;
+    esac ;;
+  *) /usr/bin/sed -n '2,9p' "$0" | /usr/bin/sed 's/^# \{0,1\}//'; exit 1 ;;
+esac
