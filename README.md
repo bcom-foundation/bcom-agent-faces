@@ -27,7 +27,8 @@ installed elsewhere yet. macOS only. Expect rough edges, and see Limits.
 |---|---|
 | `feel.py` | the command an agent runs to report its state; appends one line to its log |
 | `log_valence.py` | Stop hook that records the state block of a reply, for agents that write it in the reply |
-| `statusline_face.py` | status line for Claude Code |
+| `statusline_face.py` | status line for Claude Code and the Antigravity CLI |
+| `codex_statusline.py` | status line provider for Codex |
 | `window/` | the floating window (Electron) |
 | `faces` | turns the window on and off |
 | `faces_common.py` | settings and data paths shared by the Python scripts |
@@ -73,12 +74,21 @@ agent states one. The conversation is never recorded, and nothing leaves the mac
    }
    ```
 
-5. **Window.** `cd window && npm install && npx electron --version` (the last command fetches
+5. **Status line for Codex** (optional, experimental in Codex 0.171 and later). Codex takes
+   a custom status line from a small server it starts itself, not from a command:
+
+   ```
+   codex mcp add agent-faces -- python3 -u <repo>/codex_statusline.py
+   ```
+
+   Then, in Codex: switch on **Custom status line** in `/experimental`, restart Codex, open
+   `/statusline`, choose **Choose a status line provider** and pick **Agent faces**.
+6. **Window.** `cd window && npm install && npx electron --version` (the last command fetches
    Electron's binary, about 250 MB, which current versions download at first use), then
    `<repo>/faces on`. Link `faces` into a folder
    on your PATH to call it from anywhere. Drag the window where you want it; it remembers the
    place.
-6. **Link in the status line** (optional). `faces click on` makes the face in the status line
+7. **Link in the status line** (optional). `faces click on` makes the face in the status line
    a link that shows or quits the window.
 
 If you have given your agents names, say so in the settings file below and use those names in
@@ -206,8 +216,10 @@ node window/test.js                    # looks, designs, settings
 - Only Claude Code exports a session id to its tools, so only its agent can use `feel.py`
   and move its face inside a turn; the others report at the end of a reply.
 - Nothing checks that an agent runs the command; a session that forgets shows its last reading.
-- The status line works in Claude Code and the Antigravity CLI. Codex has no status line
-  that runs a command (version 0.174).
+- The status line works in Claude Code and the Antigravity CLI. In Codex it is a provider
+  for the experimental custom status line (`codex_statusline.py`), written against the
+  template that ships with Codex 0.174 and tested against sample requests, not yet seen in a
+  running Codex.
 
 ## License
 

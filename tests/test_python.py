@@ -143,6 +143,50 @@ class Case(unittest.TestCase):
             json.dump({"data": self.data, "claudeAgent": "tester", "statusClick": False}, f)
         self.assertNotIn("\x1b]8;;", self.run_script("statusline_face.py", stdin=json.dumps({"session_id": "s-1"})).stdout)
 
+    # --- codex_statusline.py
+    def codex(self, *requests, agent="tester"):
+        r = self.run_script("codex_statusline.py", agent, stdin="".join(line(q) if isinstance(q, dict) else q + "\n" for q in requests))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return [json.loads(x) for x in r.stdout.splitlines()]
+
+    def read(self, thread, n=1):
+        meta = {"com.openai/codex-statusline-state": {"thread": thread}}
+        return {"jsonrpc": "2.0", "id": n, "method": "resources/read", "params": {"uri": "ui://agent-faces/footer", "_meta": meta}}
+
+    @staticmethod
+    def leaves(node):
+        if isinstance(node, str):
+            return [node]
+        return [s for c in (node or {}).get("children", []) for s in Case.leaves(c)]
+
+    def test_codex_provider_advertises_one_statusline(self):
+        init, tools = self.codex({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}},
+                                 {"jsonrpc": "2.0", "method": "notifications/initialized"},
+                                 {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+        self.assertEqual(init["result"]["serverInfo"]["name"], "agent-faces")
+        (tool,) = tools["result"]["tools"]
+        self.assertEqual(tool["_meta"]["openai/ui"]["entrypoints"], [{"type": "statusline", "resourceUri": "ui://agent-faces/footer"}])
+
+    def test_codex_provider_draws_the_thread_s_face(self):
+        self.run_script("feel.py", "0.3", "0.6", "0.3", "🙂", "Fine")
+        self.run_script("feel.py", "0.8", "0.6", "0.2", "😄", "Glad")
+        thread = {"id": "s-1", "name": "kaiti-486", "model": {"display_name": "GPT"}, "workspace": {"cwd": "/w"}, "agent": {"state": "working"}}
+        (reply,) = self.codex(self.read(thread))
+        (content,) = reply["result"]["contents"]
+        self.assertEqual((content["uri"], content["mimeType"]), ("ui://agent-faces/footer", "application/json"))
+        tree = json.loads(content["text"])
+        self.assertEqual(tree["type"], "row")
+        self.assertEqual(self.leaves(tree), ["GPT", "/w", "kaiti-486", "😄 (◕▽◕)", "Glad", "V: +0.8 ↗  A: 0.6 →", "Plan: in 0.2 / out 0.8"])
+
+    def test_codex_provider_never_fails_a_read(self):
+        no_reading, empty, bad_uri, garbage, unknown = self.codex(
+            self.read({"id": "nobody", "model": {"display_name": "GPT"}}), self.read({}, 2),
+            {"jsonrpc": "2.0", "id": 3, "method": "resources/read", "params": {"uri": "ui://other"}},
+            "not json", {"jsonrpc": "2.0", "id": 5, "method": "no/such"})
+        self.assertIn("(· ·)  no reading yet", self.leaves(json.loads(no_reading["result"]["contents"][0]["text"])))
+        self.assertIn("result", empty)
+        self.assertEqual((bad_uri["error"]["code"], garbage["error"]["code"], unknown["error"]["code"]), (-32602, -32700, -32601))
+
     def test_status_line_prints_nothing_on_bad_input(self):
         r = self.run_script("statusline_face.py", stdin="garbage")
         self.assertEqual((r.returncode, r.stdout), (0, ""))

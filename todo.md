@@ -4,7 +4,8 @@
 - [ ] check the menu-bar icon and the Cmd+click link in the status line on screen (built and tested from the command line only)
 - [ ] check on a Codex session that the log record carries a tty (written by log_valence.py from the Codex hook; tested under Claude Code only)
 - [ ] an installer that writes the hooks, the status line and the instruction, or a Claude Code plugin
-- [ ] click-to-terminal for iTerm; a status line for Codex and Antigravity if their CLIs allow a command
+- [ ] switch on the Codex status line provider in a real Codex session and check it (codex_statusline.py: tested against sample requests only; it assumes the thread id is the session id the Stop hook logs)
+- [ ] click-to-terminal for iTerm
 - [ ] a test of the window's roster against sample CLI files, since those files are undocumented and may change
 - [ ] a Stop hook for Antigravity documented in the README, once its hook format is confirmed
 - [x] status-line face as a link that toggles the window; animation rate as a setting (2026-12-10)

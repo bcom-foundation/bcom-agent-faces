@@ -6,6 +6,7 @@ AGENT_FACES_CONFIG environment variable); every key is optional:
 
     data          folder that holds <agent>/interaction_log.jsonl   (~/.agent-faces/data)
     claudeAgent   the agent name Claude Code sessions report under  ("claude")
+    codexAgent    the same for Codex sessions                       ("codex")
     names         folder of <session id>.json files with a "name"   (none)
     agents        looks of the agents, for the face window          (see window/looks.js)
     design        the face window's design                          ("soft")
@@ -40,6 +41,10 @@ def log_path(agent):
 
 def claude_agent():
     return str(config().get("claudeAgent") or "claude").lower()
+
+
+def codex_agent():
+    return str(config().get("codexAgent") or "codex").lower()
 
 
 def session_tty():
