@@ -93,8 +93,8 @@ agent states one. The conversation is never recorded, and nothing leaves the mac
    `<repo>/faces on`. Link `faces` into a folder
    on your PATH to call it from anywhere. Drag the window where you want it; it remembers the
    place.
-7. **Link in the status line** (optional). `faces click on` makes the face in the status line
-   a link that shows or quits the window.
+7. **Link in the status line** (optional, macOS). `faces click on` makes the face in the
+   status line a link that shows or quits the window; see below for how.
 
 If you have given your agents names, say so in the settings file below and use those names in
 the hook commands in place of `claude` and `codex`.
@@ -109,12 +109,18 @@ the hook commands in place of `claude` and `codex`.
 - **Command.** `faces on`, `faces off`, `faces toggle`, `faces status`; `faces login on` and
   `faces login off` set whether it starts at login (a LaunchAgent, `one.bcom.agent-faces`).
 - **Status line.** After `faces click on`, Cmd+click the emoji and face in the Claude Code
-  status line: the window appears, or quits if it is there. The link points to a document,
-  `toggle.agentfaces`, that only a small application kept beside the settings file opens,
-  because a terminal can follow a link but cannot run a command. What a click does depends
-  on the terminal and the CLI; if yours shows the file instead of opening it, use the
-  keyboard shortcut. Your terminal must support links (Ghostty, iTerm2, Kitty
-  and WezTerm do; Terminal does not).
+  status line: the window appears, or quits if it is there. Claude Code acts on the click
+  itself (seen in version 2.1): it shows a file link in the Finder, refuses a link whose
+  scheme it does not know, and follows only `http`, `https` and the schemes of some editors
+  and applications (`idea`, `jetbrains`, `windsurf`, `zed`, `vscode-insiders`, `figma`,
+  `linear`, `notion`, `slack`, `cursor`, `vscode`). The command therefore makes a small
+  application, kept beside the settings file, that answers one of those schemes, the first
+  that no application on your Mac answers, and the status line links to
+  `<scheme>://agent-faces/toggle`. `faces click on zed` picks the scheme yourself; `faces
+  click` shows the one in use. If you later install the application the scheme belongs to,
+  run `faces click on` again to move the toggle to another scheme. `faces click off`
+  removes the application and the link. Your terminal must support links (Ghostty, iTerm2,
+  Kitty and WezTerm do; Terminal does not).
 - **Keyboard.** Set `"hotkey"` in the settings, for example `"Control+Alt+Command+F"`, and
   those keys hide and show the window from any application while it runs.
 - **On the window.** The × shown on hover quits it.

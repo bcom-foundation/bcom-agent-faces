@@ -128,13 +128,13 @@ class Case(unittest.TestCase):
         self.assertEqual(self.status(), "▌ project  ·  Model    😞 (◔︵◔)  Low    V: −0.5 ↘  A: 0.2 ↘    Plan: in 0.8 / out 0.2")
         self.assertIn("no reading yet", self.status("another-session"))
 
-    def test_status_line_links_the_face_when_the_toggle_document_exists(self):
+    def test_status_line_links_the_face_when_the_toggle_link_exists(self):
         self.run_script("feel.py", "0.8", "0.6", "0.2", "😄", "Glad")
         self.assertNotIn("\x1b]8;;", self.run_script("statusline_face.py", stdin=json.dumps({"session_id": "s-1"})).stdout)
-        doc = os.path.join(self.tmp.name, "toggle.agentfaces")
-        open(doc, "w").close()
+        with open(os.path.join(self.tmp.name, "toggle.link"), "w") as f:
+            f.write("idea://agent-faces/toggle\n")
         out = self.run_script("statusline_face.py", stdin=json.dumps({"session_id": "s-1"})).stdout
-        self.assertIn("\x1b]8;;file://" + doc + "\a", out)
+        self.assertIn("\x1b]8;;idea://agent-faces/toggle\a", out)
         self.assertEqual(out.count("\x1b]8;;"), 2)                       # opened and closed
         self.assertIn("(◕▽◕)", out.split("\x1b]8;;")[1])                  # the face is the linked text
         agy = json.dumps({"session_id": "s-1", "conversation_id": "s-1"})     # Antigravity: no link
