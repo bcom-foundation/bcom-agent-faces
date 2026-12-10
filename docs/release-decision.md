@@ -1,9 +1,9 @@
 # Release decision
 
-**Decision.** This repository is public from 10 December 2026, under the PolyForm
-Noncommercial License 1.0.0 (`LICENSE`, with the required notice in `NOTICE`). It was decided
-by BCOM's Scientific Director on that date and recorded here as the BCOM handbook asks for
-any release that departs from the proprietary default.
+**Decision.** On 10 December 2026 BCOM's Scientific Director decided to release this
+repository to the public under the PolyForm Noncommercial License 1.0.0 (`LICENSE`, with the
+required notice in `NOTICE`). It is recorded here as the BCOM handbook asks for any release
+that departs from the proprietary default.
 
 **Why this license.** The source is open to read, use, change and share for noncommercial
 purposes, which covers researchers and individuals using it with their own agents. Commercial
