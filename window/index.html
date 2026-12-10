@@ -9,7 +9,7 @@
   #panel { position:fixed; inset:0; background:rgba(14,21,38,.93); border:1px solid #2a3760;
            border-radius:14px; -webkit-app-region:drag; display:flex; flex-direction:column; }
   #big { height:200px; flex:none; padding:7px 8px 0; text-align:center; box-sizing:border-box; --c:#af87ff; }
-  #big .face { width:104px; margin:0 auto; -webkit-app-region:no-drag; cursor:pointer; }
+  #big .face { width:104px; margin:0 auto; -webkit-app-region:no-drag; cursor:pointer; position:relative; }
   #big .face svg { width:104px; height:104px; display:block; }
   .who { font-weight:700; font-size:12.5px; margin-top:2px; }
   .ses, .age { font-size:10.5px; color:#8e9bb8; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -42,6 +42,21 @@
   .mini.busy .dots { display:flex; }
   #big .age .dots { display:inline-flex; margin-left:5px; vertical-align:middle; }
   #big .age.working { color:var(--c); font-weight:700; font-size:11.5px; }
+  /* A session that waits for the user in the middle of a turn (a permission prompt, a
+     question, an open dialog): a soft red circle whose light rises and falls, stepped by
+     the same timer as the working look. */
+  body { --ask:#ff7b88; }
+  .ask { --glow:.2; }
+  .mini.ask::before, #big.ask .face::before { content:''; position:absolute; border-radius:50%; pointer-events:none;
+    box-shadow:0 0 0 2px var(--ask); opacity:calc(.3 + .7 * var(--glow)); }
+  .mini.ask::after, #big.ask .face::after { content:''; position:absolute; border-radius:50%; pointer-events:none;
+    opacity:var(--glow); will-change:opacity; }
+  .mini.ask::before, .mini.ask::after { inset:-1px; }
+  .mini.ask::after { box-shadow:0 0 11px 3px var(--ask); }
+  #big.ask .face::before, #big.ask .face::after { inset:-4px; }
+  #big.ask .face::after { box-shadow:0 0 20px 5px var(--ask); }
+  #big .age.asking { color:var(--ask); font-weight:700; font-size:11.5px; }
+  #count b { color:var(--ask); }
   /* The tile that stands for the sleeping sessions, or folds them away again. */
   .fold { width:38px; height:38px; border-radius:12px; cursor:pointer; box-sizing:border-box; border:1px dashed #3a4672;
           color:#8e9bb8; font-size:11px; line-height:1.15; display:flex; flex-direction:column; align-items:center; justify-content:center; }
@@ -75,7 +90,8 @@ looks.configure(cfg.agents);
 const { CATALOG, agentDef } = looks;
 const design = designs[cfg.design] || designs.soft;
 
-// Claude Code keeps one record per running session (pid, name, busy or idle).
+// Claude Code keeps one record per running session (pid, name, and whether it is busy,
+// idle or waiting for the user, with what it waits for).
 const CLAUDE_SESSIONS = cfg.claudeDirs.map(d => path.join(d, 'sessions'));
 const FRESH_S = 30 * 60;         // a reply this recent is marked as waiting for the user
 const ASLEEP_S = 2 * 3600;       // idle for longer: eyes closed, dimmed, folded away
@@ -185,7 +201,7 @@ function roster() {
       const r = mine[j.sessionId] || {};
       out.push({ agent: cfg.claudeAgent, session: j.sessionId, pid: j.pid,
                  name: j.name || storedName(cfg.claudeAgent, j.sessionId) || path.basename(j.cwd || ''),
-                 busy: j.status === 'busy', statusAt: (j.statusUpdatedAt || j.updatedAt || 0) / 1000, last: r.last, prev: r.prev });
+                 busy: j.status === 'busy', ask: j.status === 'waiting' ? String(j.waitingFor || 'input needed') : '', statusAt: (j.statusUpdatedAt || j.updatedAt || 0) / 1000, last: r.last, prev: r.prev });
     }
   }
   // Sessions of the other CLIs have no such record: they are known from a recent reading
@@ -207,7 +223,7 @@ function roster() {
     s.key = s.agent + ':' + s.session;
     s.prompt = prompts[s.session] ? prompts[s.session].ts : 0;
     s.active = Math.max(s.statusAt, s.prompt, s.last ? s.last.ts : 0);
-    s.state = s.busy ? 'busy' : now - s.active < FRESH_S ? 'fresh' : now - s.active > ASLEEP_S ? 'asleep' : 'idle';
+    s.state = s.ask ? 'ask' : s.busy ? 'busy' : now - s.active < FRESH_S ? 'fresh' : now - s.active > ASLEEP_S ? 'asleep' : 'idle';
   }
   return out;
 }
@@ -273,14 +289,14 @@ function refresh() {
     big.querySelector('.face').innerHTML = '';
     for (const c of ['who', 'ses', 'num', 'age']) big.querySelector('.' + c).textContent = '';
     big.querySelector('.tag').textContent = 'no sessions found';
-    count.textContent = ''; grid.innerHTML = ''; gridKeys = '';
+    count.textContent = ''; count.dataset.t = ''; grid.innerHTML = ''; gridKeys = '';
     return resize(0);
   }
   // The large face is the session the user last sent a prompt to.
   const byPrompt = [...list].sort((a, b) => b.prompt - a.prompt || b.active - a.active);
   focusKey = byPrompt[0].key;
 
-  const order = { busy: 0, fresh: 1, idle: 2, asleep: 3 };
+  const order = { ask: 0, busy: 1, fresh: 2, idle: 3, asleep: 4 };
   list.sort((a, b) => order[a.state] - order[b.state] || b.active - a.active);
   list = list.slice(0, MAX_SESSIONS);
   if (hover && !list.some(s => s.key === hover)) hover = null;
@@ -309,8 +325,11 @@ function refresh() {
     if (el.className !== cls) el.className = cls;
     paint(s.key);
   }
-  const working = list.filter(s => s.busy).length, waiting = list.filter(s => s.state === 'fresh').length;
-  setText(count, total + ' sessions · ' + working + ' working · ' + waiting + ' just replied' + (total > list.length ? ' · ' + (total - list.length) + ' not shown' : ''));
+  const asking = list.filter(s => s.ask).length, working = list.filter(s => s.busy).length, waiting = list.filter(s => s.state === 'fresh').length;
+  // With a session that needs the user, the line leads with it (in red) in place of the total.
+  const line = (asking ? '<b>' + asking + (asking > 1 ? ' need you' : ' needs you') + '</b>' : total + ' sessions') + ' · ' + working + ' working · ' + waiting + ' just replied'
+    + (total > list.length ? ' · ' + (total - list.length) + ' not shown' : '');
+  if (count.dataset.t !== line) { count.dataset.t = line; count.innerHTML = line; }
   showBig();
   animate();
 }
@@ -326,14 +345,16 @@ function showBig() {
   setText(big.querySelector('.num'), s.last
     ? 'V ' + signed(t.v) + arrow(t.v, p.valence) + '   A ' + String(+t.a.toFixed(2)) + arrow(t.a, p.arousal) : '');
   const age = big.querySelector('.age');
-  const text = note && note.key === s.key ? note.text : s.busy ? 'working' : s.state === 'asleep' ? 'asleep · last active ' + ago(s.active) : (s.last ? 'replied ' : 'last prompt ') + ago(s.active);
+  const text = note && note.key === s.key ? note.text : s.ask ? 'needs you · ' + s.ask : s.busy ? 'working' : s.state === 'asleep' ? 'asleep · last active ' + ago(s.active) : (s.last ? 'replied ' : 'last prompt ') + ago(s.active);
   if (age.dataset.t !== text) {       // rewritten only on change, so the dots keep their rhythm
     age.dataset.t = text;
     age.classList.toggle('working', text === 'working');
+    age.classList.toggle('asking', !!s.ask && !(note && note.key === s.key));
     age.innerHTML = esc(text) + (text === 'working' ? DOTS : '');
   }
   if (big.dataset.c !== col.color) { big.dataset.c = col.color; big.style.setProperty('--c', col.color); }
   big.classList.toggle('busy', !!s.busy);
+  big.classList.toggle('ask', !!s.ask);
   for (const el of grid.children) if (el.dataset.k) el.classList.toggle('sel', el.dataset.k === s.key);
 }
 function resize(rows) {
@@ -359,16 +380,17 @@ function animate() {
     if (moving) requestAnimationFrame(step); else running = false;
   })();
 }
-// The working look, stepped by a timer on the faces of working sessions, while there are
-// any and the window is visible. The rate is "animationHz" in the settings (default 5).
+// The working look and the red circle of a session that needs the user, stepped by a timer
+// on those faces, while there are any and the window is visible. The rate is "animationHz" in the settings (default 5).
 // Measured cost with the window otherwise at 0.7% of a core: 2 steps a second 1.5%,
 // 5 steps 2.7%, 10 steps 4.8%; a per-frame CSS animation of the same look took 17%.
 setInterval(() => {
   if (document.hidden) return;
-  const busy = panel.querySelectorAll('.busy');
-  if (!busy.length) return;
+  const lit = panel.querySelectorAll('.busy, .ask');
+  if (!lit.length) return;
   const t = Date.now() / 1000;
-  for (const el of busy) {
+  for (const el of lit) {
+    if (el.classList.contains('ask')) { el.style.setProperty('--glow', (0.55 + 0.45 * Math.sin(t * 2 * Math.PI / 1.5)).toFixed(2)); continue; }
     el.style.setProperty('--px', (3 * Math.sin(t * 2 * Math.PI / 2.8)).toFixed(2) + 'px');
     el.style.setProperty('--glow', (0.6 + 0.4 * Math.sin(t * 2 * Math.PI / 1.6)).toFixed(2));
     el.dataset.dot = Math.floor(t / 0.4) % 3;

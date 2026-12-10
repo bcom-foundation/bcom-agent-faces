@@ -36,7 +36,9 @@ two places:
   `😊 (◕▽◕)  Pleased & Attentive    V: +0.75 ↗  A: 0.5 →    Plan: in 0.25 / out 0.75`;
 - **a floating window** that stays above your other windows, with one large face for the
   session you last spoke to and a small face for every other session. A session at work
-  glows and moves its eyes; one idle for hours sleeps and folds away. A click on a face
+  glows and moves its eyes; one that has stopped to wait for you (a permission prompt, a
+  question) is circled in a soft red light that rises and falls; one idle for hours sleeps
+  and folds away. A click on a face
   brings that session's terminal to the front.
 
 Every session has its own look (hair, glasses, beard, earrings) so that twenty terminals can
@@ -253,9 +255,13 @@ Electron binary to use instead of `window/node_modules`.
 ## How the window knows the sessions
 
 - **Claude Code** keeps a record per running session (`~/.claude/sessions/*.json`) with its
-  name and whether it is busy; the window reads it.
+  name and whether it is busy, idle or waiting for the user, and for what ("permission
+  prompt", "input needed", "dialog open"); the window reads it. A waiting session gets the
+  red circle, is listed first, and is counted in red above the small faces ("1 needs you").
 - **Other CLIs** have no such record. Their sessions are known from a reading or a prompt in
   the last 24 hours, and "working" is inferred when a prompt is newer than the last reading.
+  Nothing on disk says that such a session waits for an approval, so the red circle is for
+  Claude Code only.
 - **The session you last spoke to** comes from the prompt histories the CLIs keep.
 
 These files are internals of the CLIs, not documented interfaces, and may change with an

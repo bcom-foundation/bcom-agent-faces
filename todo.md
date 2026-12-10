@@ -4,9 +4,11 @@
 - [ ] check on a Codex session that the log record carries a tty (written by log_valence.py from the Codex hook; tested under Claude Code only)
 - [ ] an installer that writes the hooks, the status line and the instruction, or a Claude Code plugin
 - [ ] look at the Codex status line on a session that has replied, once the feature is on for the shared server (seen in an isolated new session only, which shows "no reading yet")
+- [ ] red circle for Codex sessions that wait for an approval: the status-line provider receives the thread's approval state and could write it where the window reads it (needs the feature on)
 - [ ] click-to-terminal for iTerm
 - [ ] a test of the window's roster against sample CLI files, since those files are undocumented and may change
 - [ ] a Stop hook for Antigravity documented in the README, once its hook format is confirmed
+- [x] soft red pulsing circle on a Claude Code session that waits for the user (permission prompt, question, dialog), from the session record's "waiting" status; listed first and counted in red (2026-12-10)
 - [x] README pictures and "Where it runs"; About page in the window and readings section in the README, with the KT sources (2026-12-10)
 - [x] Cmd+click on the status-line face toggles the window, through a link scheme Claude Code follows; confirmed on screen (2026-12-10)
 - [x] status-line face as a link that toggles the window; animation rate as a setting (2026-12-10)
