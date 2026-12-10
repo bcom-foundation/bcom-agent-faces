@@ -57,8 +57,8 @@ pair of shares, a tag and an emoji.</p>
 <div class="metric">
   <div>
     <h3>Arousal <span>A, from 0 to 1</span></h3>
-    <p>How strongly the agent's planning is engaged. Near 0 it is passive or contemplative;
-    near 1 it is urgent and decisive. The eyes open with it.</p>
+    <p>How ready the agent is to act, and with what intensity. Near 0 it is passive or
+    contemplative; near 1 it is urgent and decisive. The eyes open with it.</p>
   </div>
   <div class="row" data-axis="a"></div>
 </div>
@@ -94,15 +94,18 @@ an account of cognition and experience built on algorithmic information theory. 
 an agent as a system that builds compressed models of its world and uses them to plan and act
 so as to maximize an objective function. Such an agent has three parts:</p>
 <ul>
-  <li><b>Modeling Engine.</b> It builds and runs the models of the world.</li>
-  <li><b>Objective Function.</b> It evaluates the modeled situation. Its output is valence.</li>
-  <li><b>Planning Engine.</b> It uses the models to choose the actions that the Objective Function scores best.</li>
+  <li><b>Modeling Engine.</b> It builds, updates and runs models of the world and of the agent itself.</li>
+  <li><b>Objective Function.</b> It evaluates and ranks current or predicted states. Its proposed experiential counterpart is <b>valence</b>.</li>
+  <li><b>Planning Engine.</b> It uses modeling and valuation to select actions. Its proposed experiential counterpart is <b>arousal</b>,
+  hypothesized to reflect readiness for a foreseen action and its anticipated intensity.</li>
 </ul>
-<p>A reading samples this triad. Valence and arousal follow the Objective Function, the planning
-vector shows how the Planning Engine divides its effort, and the Modeling Engine shows in the
-work itself. KT uses the same triad to describe people: the 2024 paper below treats depression
-as a state of persistently low valence, which can arise from an inaccurate world model, a
-faulty Objective Function, deficient planning or an unfavorable environment.</p>
+<p>A reading samples this triad. Valence reports on the Objective Function and arousal on the
+Planning Engine, in the sense of the 2026 preprint below. The planning vector is this tool's
+own second reading of the Planning Engine: how its effort divides between refining the models
+and committing to action. The Modeling Engine shows in the work itself. KT uses the same triad
+to describe people: the 2024 paper below treats depression as a state of persistently low
+valence, which can arise from an inaccurate world model, a faulty Objective Function,
+deficient planning or an unfavorable environment.</p>
 
 <div class="note">
   <b>What a face is not.</b> The readings are self-reports. A language model writes them about
@@ -118,6 +121,7 @@ faulty Objective Function, deficient planning or an unfavorable environment.</p>
   <li>G. Ruffini, F. Castaldo, E. Lopez-Sola, R. Sanchez-Todo, J. Vohryzek, <a href="https://doi.org/10.3390/e26110953" target="_blank" rel="noopener">The Algorithmic Agent Perspective and Computational Neuropsychiatry: From Etiology to Advanced Therapy in Major Depressive Disorder</a>, Entropy 26, 953 (2024).</li>
   <li>G. Ruffini, F. Castaldo, J. Vohryzek, <a href="https://doi.org/10.3390/e27010090" target="_blank" rel="noopener">Structured Dynamics in the Algorithmic Agent</a>, Entropy 27, 90 (2025).</li>
   <li>G. Ruffini, <a href="https://doi.org/10.3390/e28030257" target="_blank" rel="noopener">The Algorithmic Regulator</a>, Entropy 28, 257 (2026).</li>
+  <li>G. Ruffini, <a href="https://doi.org/10.5281/zenodo.24280672" target="_blank" rel="noopener">What Must a Brain Simulation Retain to Preserve Experience?</a>, preprint, Zenodo (2026). Its section on agent roles defines valence and arousal as used here.</li>
 </ul>
 
 <footer>

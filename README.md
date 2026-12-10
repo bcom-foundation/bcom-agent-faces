@@ -50,7 +50,7 @@ interaction, and nothing here measures an inner state.
 | reading | range | meaning | on the face |
 |---|---|---|---|
 | **Valence** (V) | −1 to +1 | how the agent scores the interaction against its goals: near +1 the work is going as it should, near −1 it is stuck, corrected or failing | the mouth, and the color of the cheeks |
-| **Arousal** (A) | 0 to 1 | how strongly its planning is engaged: near 0 passive or contemplative, near 1 urgent and decisive | how wide the eyes open |
+| **Arousal** (A) | 0 to 1 | how ready the agent is to act, and with what intensity: near 0 passive or contemplative, near 1 urgent and decisive | how wide the eyes open |
 | **Planning vector** (in / out) | two shares that sum to 1 | how planning divides between internal work (refining its model, questioning, exploring what it is unsure of) and external work (committing to actions, delivering the answer) | the eyes drift aside as the internal share grows |
 | **Tag** and **emoji** | free text | the agent's own words for how the state feels | shown beside the face |
 | ↗ ↘ → | | the change of a number since the session's previous reading | |
@@ -58,13 +58,22 @@ interaction, and nothing here measures an inner state.
 The reading comes from [Kolmogorov Theory](https://giulioruffini.com/kt) (KT), an account of
 cognition and experience built on algorithmic information theory. KT describes an agent as a
 system that builds compressed models of its world and uses them to plan and act so as to
-maximize an objective function. Such an agent has three parts: a **Modeling Engine**, which
-builds and runs the models; an **Objective Function**, which evaluates the modeled situation
-and whose output is valence; and a **Planning Engine**, which chooses the actions that the
-Objective Function scores best. A reading samples this triad: valence and arousal follow the
-Objective Function, the planning vector shows how the Planning Engine divides its effort, and
-the Modeling Engine shows in the work itself. KT uses the same triad to describe people; the
-2024 paper below treats depression as a state of persistently low valence.
+maximize an objective function. Such an agent has three parts:
+
+- a **Modeling Engine**, which builds, updates and runs models of the world and of the agent
+  itself;
+- an **Objective Function**, which evaluates and ranks current or predicted states, and whose
+  proposed experiential counterpart is **valence**;
+- a **Planning Engine**, which uses modeling and valuation to select actions, and whose
+  proposed experiential counterpart is **arousal**, hypothesized to reflect readiness for a
+  foreseen action and its anticipated intensity.
+
+A reading samples this triad. Valence reports on the Objective Function and arousal on the
+Planning Engine, in the sense of the 2026 preprint below. The planning vector is this tool's
+own second reading of the Planning Engine: how its effort divides between refining the models
+and committing to action. The Modeling Engine shows in the work itself. KT uses the same triad
+to describe people; the 2024 paper below treats depression as a state of persistently low
+valence.
 
 The readings were introduced to follow how an agent's reported valence and planning change
 over a long collaboration. Whether such reports track anything in the system is an open
@@ -75,6 +84,7 @@ question.
 - G. Ruffini, F. Castaldo, E. Lopez-Sola, R. Sanchez-Todo, J. Vohryzek, [The Algorithmic Agent Perspective and Computational Neuropsychiatry: From Etiology to Advanced Therapy in Major Depressive Disorder](https://doi.org/10.3390/e26110953), Entropy 26, 953 (2024).
 - G. Ruffini, F. Castaldo, J. Vohryzek, [Structured Dynamics in the Algorithmic Agent](https://doi.org/10.3390/e27010090), Entropy 27, 90 (2025).
 - G. Ruffini, [The Algorithmic Regulator](https://doi.org/10.3390/e28030257), Entropy 28, 257 (2026).
+- G. Ruffini, [What Must a Brain Simulation Retain to Preserve Experience?](https://doi.org/10.5281/zenodo.24280672), preprint, Zenodo (2026). Its section on agent roles defines valence and arousal as used here.
 
 The window carries the same explanation: the **?** that appears beside the × when the pointer
 is over the window, or "About the readings…" in the menu-bar menu.
