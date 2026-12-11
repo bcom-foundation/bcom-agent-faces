@@ -1,6 +1,13 @@
-// Whether a Codex session waits for the user's approval.
+// What a Codex session is doing: in the middle of a turn, or waiting for the user's approval.
 //
-// Codex keeps no record that says so. Two sources are used:
+// Codex keeps no record that says so; its session log does
+// (~/.codex/sessions/YYYY/MM/DD/rollout-*-<id>.jsonl). A turn runs from a "task_started"
+// event to the next "task_complete" or "turn_aborted". The session is taken to work while
+// its turn is open and the log has been written to in the last QUIET_S seconds: in one long
+// log (85 turns, 33 000 records inside them) all but six of the silences inside a turn were
+// shorter than 10 minutes, and 99.9 % were shorter than 2 minutes.
+//
+// For the wait for an approval two sources are used:
 //
 // 1. The hook (codex_waiting.py, installed by "faces codex on"). Codex runs it when it is
 //    about to show an approval prompt, and it writes <data>/<agent>/waiting/<session>.json
@@ -22,20 +29,26 @@ const TAIL_BYTES = 512 * 1024;
 const MAX_CALLS = 30;            // how far back in the running turn an unanswered call is looked for
 const MARKER_S = 24 * 3600;      // a hook's note older than this is ignored
 const NO_LOG_S = 15 * 60;        // and one whose session log cannot be read counts this long
+const QUIET_S = 10 * 60;         // an open turn whose log has been silent this long is not shown as working
+const LONG_TAIL_BYTES = 8 * 1024 * 1024;   // read once when the usual tail holds no start or end of a turn
 
-// The end of a log: { resolved, request }. "resolved" is the time (s) of the last tool
+// The end of a log: { resolved, request, turn }. "resolved" is the time (s) of the last tool
 // result or turn event, 0 if the text holds none; "request" is { since } for the latest
-// call of the running turn that asked to leave the sandbox and has no result, or null.
+// call of the running turn that asked to leave the sandbox and has no result, or null;
+// "turn" is 'open' or 'closed' by the last turn event, '' if the text holds none.
 function scan(text) {
   const lines = text.split('\n');
   const answered = new Set();
-  let resolved = 0, request = null, open = true, calls = 0;
-  for (let i = lines.length - 1; i >= 0 && (open || !resolved); i--) {
+  let resolved = 0, request = null, open = true, calls = 0, turn = '';
+  for (let i = lines.length - 1; i >= 0 && (open || !resolved || !turn); i--) {
     const line = lines[i], head = line.slice(0, 200);     // Codex writes compact JSON: "type":"…" with no spaces
     const event = head.includes('"type":"event_msg"'), item = head.includes('"type":"response_item"');
     if (!event && !item) continue;
     // Results and other events of commands started earlier arrive while a call is pending.
-    if (event && !/"type":"(task_started|task_complete|turn_aborted)"/.test(head)) continue;
+    const mark = event && /"type":"(task_started|task_complete|turn_aborted)"/.exec(head);
+    if (event && !mark) continue;
+    if (mark && !turn) turn = mark[1] === 'task_started' ? 'open' : 'closed';
+    if (!open && resolved) continue;                           // only the turn event is still looked for
     if (item && !/"type":"(custom_tool_call|function_call)(_output)?"/.test(head)) continue;
     let j;
     try { j = JSON.parse(line); } catch (e) { continue; }      // the cut first line of a tail
@@ -49,17 +62,18 @@ function scan(text) {
       request = { since: at }; open = false;
     } else if (++calls >= MAX_CALLS) open = false;
   }
-  return { resolved, request };
+  return { resolved, request, turn };
 }
 const pendingRequest = text => scan(text).request;
 
 // The log of a session. A session id is a UUID of version 7, whose first 48 bits are its
 // start in milliseconds, and the log is filed under the local date of that start.
-const pathCache = {};
+const pathCache = {}, missed = {};
 function rolloutPath(dir, id) {
   if (pathCache[id]) return pathCache[id];
   const ms = parseInt(String(id).replace(/-/g, '').slice(0, 12), 16);
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-7/.test(id) || !ms) return null;
+  if (Date.now() - missed[dir + id] < 60000) return null;     // a log that is not there is looked for once a minute
   for (const shift of [0, -1, 1]) {
     const d = new Date(ms + shift * 86400e3), two = n => String(n).padStart(2, '0');
     const day = path.join(dir, 'sessions', String(d.getFullYear()), two(d.getMonth() + 1), two(d.getDate()));
@@ -68,6 +82,7 @@ function rolloutPath(dir, id) {
     const f = files.find(x => x.endsWith('-' + id + '.jsonl'));
     if (f) return (pathCache[id] = path.join(day, f));
   }
+  missed[dir + id] = Date.now();
   return null;
 }
 
@@ -79,29 +94,47 @@ function note(file) {
   } catch (e) { return null; }
 }
 
-// What the session waits for ('approval request'), or ''. noteFile is where the hook writes
-// for this session. The log's tail is read again only when the file has changed; ages are
-// taken against the clock.
+function readTail(file, size, bytes) {
+  const n = Math.min(bytes, size), fd = fs.openSync(file, 'r'), buf = Buffer.alloc(n);
+  try { fs.readSync(fd, buf, 0, n, size - n); } finally { fs.closeSync(fd); }
+  return buf.toString('utf8');
+}
+
+// The state of a session: { known, ask, working, at }. "known" says whether its log was
+// found; "ask" is what it waits for ('approval request') or ''; "working" whether it is in
+// the middle of a turn; "at" the time (s) of its last activity, 0 if unknown. noteFile is
+// where the hook writes for this session. The log's tail is read again only when the file
+// has changed; ages are taken against the clock.
 const cache = {};
-function asking(dir, id, now, noteFile) {
+function look(dir, id, now, noteFile) {
   let m = noteFile ? note(noteFile) : null;
   if (m && now - m.ts > MARKER_S) m = null;
   let file = rolloutPath(dir, id), st = null;
   if (file) try { st = fs.statSync(file); } catch (e) { delete pathCache[id]; }
   if (!st && m && m.transcript) try { st = fs.statSync(file = m.transcript); } catch (e) {}
-  if (!st) return m && now - m.ts < NO_LOG_S ? 'approval request' : '';
+  if (!st) return { known: false, ask: m && now - m.ts < NO_LOG_S ? 'approval request' : '', working: false, at: 0 };
   let c = cache[id];
   if (!c || c.file !== file || c.mtime !== st.mtimeMs || c.size !== st.size) {
-    let end = { resolved: 0, request: null };
+    let end = { resolved: 0, request: null, turn: '' };
     try {
-      const n = Math.min(TAIL_BYTES, st.size), fd = fs.openSync(file, 'r'), buf = Buffer.alloc(n);
-      fs.readSync(fd, buf, 0, n, st.size - n); fs.closeSync(fd);
-      end = scan(buf.toString('utf8'));
+      end = scan(readTail(file, st.size, TAIL_BYTES));
+      // A long turn's start lies before the tail. What was read last time still holds if the
+      // tail covers everything written since; otherwise a longer tail is read, and a log
+      // with that much after its last turn event is inside a turn.
+      if (!end.turn && st.size > TAIL_BYTES) {
+        const grown = c && c.file === file ? st.size - c.size : -1;
+        end.turn = grown >= 0 && grown < TAIL_BYTES / 2 && c.end.turn ? c.end.turn
+          : scan(readTail(file, st.size, LONG_TAIL_BYTES)).turn || 'open';
+      }
     } catch (e) {}
     c = cache[id] = { file, mtime: st.mtimeMs, size: st.size, end };
   }
-  if (m && c.end.resolved < m.ts) return 'approval request';
-  return c.end.request && now - c.end.request.since >= WAIT_S ? 'approval request' : '';
+  const end = c.end, written = st.mtimeMs / 1000, running = end.turn === 'open';
+  const ask = (m && end.resolved < m.ts) || (end.request && now - end.request.since >= WAIT_S) ? 'approval request' : '';
+  // After a turn Codex still writes settings events to the log, so the time of an idle
+  // session is that of its last turn event, not of the file.
+  return { known: true, ask, working: running && !ask && now - written < QUIET_S, running, at: running ? written : end.resolved };
 }
+const asking = (dir, id, now, noteFile) => look(dir, id, now, noteFile).ask;
 
-module.exports = { scan, pendingRequest, rolloutPath, asking, WAIT_S };
+module.exports = { scan, pendingRequest, rolloutPath, look, asking, WAIT_S, QUIET_S };

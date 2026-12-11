@@ -8,6 +8,7 @@
 - [ ] click-to-terminal for iTerm
 - [ ] a test of the window's roster against sample CLI files, since those files are undocumented and may change
 - [ ] a Stop hook for Antigravity documented in the README, once its hook format is confirmed
+- [x] a Codex session in a turn it continued by itself (no new prompt) is shown as working: turn state read from the session log (2026-12-11)
 - [x] soft red pulsing circle on a session that waits for the user: Claude Code from the session record's "waiting" status, Codex inferred from the session log (window/codex.js); listed first and counted in red (2026-12-10)
 - [x] README pictures and "Where it runs"; About page in the window and readings section in the README, with the KT sources (2026-12-10)
 - [x] Cmd+click on the status-line face toggles the window, through a link scheme Claude Code follows; confirmed on screen (2026-12-10)

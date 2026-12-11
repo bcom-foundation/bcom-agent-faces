@@ -267,13 +267,20 @@ Electron binary to use instead of `window/node_modules`.
   red circle, is listed first, and is counted in red above the small faces ("1 needs you").
 - **Other CLIs** have no such record. Their sessions are known from a reading or a prompt in
   the last 24 hours, and "working" is inferred when a prompt is newer than the last reading.
+- **Codex** writes a log per session (`~/.codex/sessions/…/rollout-*-<id>.jsonl`, read in
+  `window/codex.js`), and the window takes "working" from it: a turn runs from a
+  `task_started` event to the next `task_complete` or `turn_aborted`, and a session works
+  while its turn is open and the log has been written to in the last 10 minutes. A turn
+  that Codex continues by itself, hours after your last prompt, is therefore shown as
+  working, and a session still in a turn stays listed up to a week after its last reading.
+  In one long log (85 turns) all but six of 33 000 silences inside a turn were shorter than
+  10 minutes; an open turn that has been silent longer reads "in a turn · last activity …".
 - **Codex** keeps no record that a session waits for an approval. With the
   `PermissionRequest` hook (`faces codex on`), Codex runs `codex_waiting.py` when it is
   about to show an approval prompt of any kind, and the script notes the time in
   `<data>/<agent>/waiting/<session>.json`; the session is circled from then until its log
   shows a tool result or the end of the turn. Without the hook the window infers the wait
-  from the session log alone (`~/.codex/sessions/…/rollout-*-<id>.jsonl`, read in
-  `window/codex.js`): a tool call of the running turn asked to run outside the sandbox
+  from the session log alone: a tool call of the running turn asked to run outside the sandbox
   (`require_escalated`) and has had no result for eight seconds. In one long log, 48 of 74
   such requests had their result within 3 s (approved by a standing rule) and 25 of the
   other 26 waited more than 12 s. Inferred, a request approved by a rule whose command
@@ -345,7 +352,8 @@ node window/test.js                    # looks, designs, settings
   experimental and may change.
 - The red circle for Codex with the hook follows Codex's documented hook input; it has not
   yet been seen on a live approval prompt. The inference from the session log has (Codex
-  0.175).
+  0.175), and so has "working" read from the log (Codex 0.177). The log's format is not
+  documented and may change.
 
 ## License
 

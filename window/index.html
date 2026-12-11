@@ -98,6 +98,7 @@ const FRESH_S = 30 * 60;         // a reply this recent is marked as waiting for
 const ASLEEP_S = 2 * 3600;       // idle for longer: eyes closed, dimmed, folded away
 const OTHER_AGENT_S = 24 * 3600; // sessions of other CLIs are listed this long after a prompt or a reading
 const BUSY_CAP_S = 2 * 3600;     // an inferred "working" is dropped after this long without a reading
+const LONG_TURN_S = 7 * 86400;   // a Codex session still in a turn is listed this long after its last reading
 const MAX_SESSIONS = 400;        // beyond this the oldest are left out, and the count says so
 const REFRESH_MS = 2000;         // how often the sessions and readings are read again
 const MAX_ROWS = 6;              // rows of small faces shown before the grid scrolls
@@ -188,6 +189,8 @@ function sessionRecord(file) {
 }
 const alive = pid => { try { process.kill(+pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 
+const codexState = (session, now) => codex.look(cfg.codexDir, session, now, path.join(cfg.data, cfg.codexAgent, 'waiting', session + '.json'));
+
 // Every session worth a face: running Claude Code sessions, and sessions of any other
 // agent with a recent reading. Each gets its readings, status and time of last activity.
 function roster() {
@@ -211,22 +214,29 @@ function roster() {
   for (const agent of loggedAgents()) {
     if (agent === cfg.claudeAgent) continue;
     const by = readings(agent);
-    for (const session of Object.keys(by)) if (now - by[session].last.ts <= OTHER_AGENT_S) others.set(agent + ':' + session, { agent, session });
+    for (const session of Object.keys(by)) {
+      const age = now - by[session].last.ts;
+      // A Codex session in a long turn writes no reading and gets no prompt: its log says that it runs.
+      if (age <= OTHER_AGENT_S || (agent === cfg.codexAgent && age <= LONG_TURN_S && codexState(session, now).running)) others.set(agent + ':' + session, { agent, session });
+    }
   }
   for (const [session, p] of Object.entries(prompts)) if (!p.claude && now - p.ts <= OTHER_AGENT_S) others.set(p.agent + ':' + session, { agent: p.agent, session });
   for (const { agent, session } of others.values()) {
     const r = readings(agent)[session] || {}, p = prompts[session] || { ts: 0 }, read = r.last ? r.last.ts : 0;
-    // Whether such a session is at work is inferred: it has reported before, and a prompt is newer than its last reading.
-    // Whether a Codex session waits for an approval is inferred from its session log (codex.js).
-    out.push({ agent, session, ask: agent === cfg.codexAgent ? codex.asking(cfg.codexDir, session, now, path.join(cfg.data, agent, 'waiting', session + '.json')) : '', name: storedName(agent, session) || path.basename((r.last && r.last.cwd) || p.dir || '') || session.slice(0, 8),
-               busy: read > 0 && p.ts > read && now - p.ts < BUSY_CAP_S, statusAt: read, last: r.last, prev: r.prev });
+    // A Codex session's log says whether it is in a turn and whether it waits for an approval (codex.js).
+    // Without such a log, work is inferred: the session has reported before, and a prompt is newer than its last reading.
+    const c = agent === cfg.codexAgent ? codexState(session, now) : { known: false, ask: '', at: 0 };
+    out.push({ agent, session, ask: c.ask, name: storedName(agent, session) || path.basename((r.last && r.last.cwd) || p.dir || '') || session.slice(0, 8),
+               busy: c.known ? c.working : read > 0 && p.ts > read && now - p.ts < BUSY_CAP_S,
+               quiet: !!c.running && !c.working && !c.ask,       // in a turn, but its log has been silent
+               statusAt: Math.max(read, c.at), last: r.last, prev: r.prev });
   }
   for (const s of out) {
     s.key = s.agent + ':' + s.session;
     s.prompt = prompts[s.session] ? prompts[s.session].ts : 0;
     s.active = Math.max(s.statusAt, s.prompt, s.last ? s.last.ts : 0);
     if (s.ask) s.busy = false;       // stopped for the user: not at work
-    s.state = s.ask ? 'ask' : s.busy ? 'busy' : now - s.active < FRESH_S ? 'fresh' : now - s.active > ASLEEP_S ? 'asleep' : 'idle';
+    s.state = s.ask ? 'ask' : s.busy ? 'busy' : now - s.active < FRESH_S && !s.quiet ? 'fresh' : now - s.active > ASLEEP_S ? 'asleep' : 'idle';
   }
   return out;
 }
@@ -348,7 +358,7 @@ function showBig() {
   setText(big.querySelector('.num'), s.last
     ? 'V ' + signed(t.v) + arrow(t.v, p.valence) + '   A ' + String(+t.a.toFixed(2)) + arrow(t.a, p.arousal) : '');
   const age = big.querySelector('.age');
-  const text = note && note.key === s.key ? note.text : s.ask ? 'needs you · ' + s.ask : s.busy ? 'working' : s.state === 'asleep' ? 'asleep · last active ' + ago(s.active) : (s.last ? 'replied ' : 'last prompt ') + ago(s.active);
+  const text = note && note.key === s.key ? note.text : s.ask ? 'needs you · ' + s.ask : s.busy ? 'working' : s.state === 'asleep' ? 'asleep · last active ' + ago(s.active) : s.quiet ? 'in a turn · last activity ' + ago(s.active) : (s.last ? 'replied ' : 'last prompt ') + ago(s.active);
   if (age.dataset.t !== text) {       // rewritten only on change, so the dots keep their rhythm
     age.dataset.t = text;
     age.classList.toggle('working', text === 'working');

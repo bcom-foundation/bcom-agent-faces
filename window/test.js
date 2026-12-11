@@ -68,8 +68,9 @@ for (const design of Object.values(designs)) {
   assert.ok(!/<script(?![^>]*src=)/.test(about), 'about.html: inline script, which its content policy forbids');
 }
 
-// Codex: an approval request is pending when the last tool call of the running turn asked
-// to leave the sandbox and has had no result (codex.js).
+// Codex, from its session log (codex.js): an approval request is pending when the last tool
+// call of the running turn asked to leave the sandbox and has had no result; the session
+// works while its turn is open and the log is being written to.
 {
   const fs = require('fs'), os = require('os'), path = require('path');
   const codex = require('./codex');
@@ -120,6 +121,29 @@ for (const design of Object.values(designs)) {
   assert.strictEqual(codex.asking(dir, '01a23709-ea74-7751-9581-000000000000', t0 + 3600, noteFile), '');
   fs.writeFileSync(noteFile, 'not json');
   assert.strictEqual(codex.asking(dir, id, t0 + 700, noteFile), '');
+  // The turn: a session works while its turn is open and its log is being written to.
+  const done = s => row(s, 'event_msg', { type: 'task_complete' }), settings = s => row(s, 'event_msg', { type: 'thread_settings_applied' });
+  assert.strictEqual(codex.scan(log(start, call(1, 'a', false), noise(2))).turn, 'open');
+  assert.strictEqual(codex.scan(log(start, call(1, 'a', true), noise(2))).turn, 'open', 'with a pending request');
+  assert.strictEqual(codex.scan(log(start, done(5), settings(9))).turn, 'closed');
+  assert.strictEqual(codex.scan(log(done(5), start, noise(7))).turn, 'open');
+  assert.strictEqual(codex.scan(log(noise(2))).turn, '');
+  const id2 = '01a23709-ea74-7751-9581-00fbe62a29ba', file2 = path.join(day, 'rollout-y-' + id2 + '.jsonl');
+  const written = s => fs.utimesSync(file2, t0 + s, t0 + s);
+  fs.writeFileSync(file2, log(start, call(1, 'a', false), result(2, 'a'), noise(3))); written(3);
+  assert.deepStrictEqual(codex.look(dir, id2, t0 + 10), { known: true, ask: '', working: true, running: true, at: t0 + 3 });
+  const silent = codex.look(dir, id2, t0 + 3 + codex.QUIET_S);
+  assert.ok(silent.running && !silent.working, 'an open turn with a silent log is not shown as working');
+  fs.appendFileSync(file2, log(done(700), settings(5000))); written(5000);
+  assert.deepStrictEqual(codex.look(dir, id2, t0 + 5001), { known: true, ask: '', working: false, running: false, at: t0 + 700 }, 'settings events after a turn are not activity');
+  // A long turn: its start lies before the tail that is read.
+  fs.appendFileSync(file2, log(row(6000, 'event_msg', { type: 'task_started' }), Array.from({ length: 2500 }, () => noise(6001)))); written(6001);
+  assert.ok(fs.statSync(file2).size > 600000 && codex.look(dir, id2, t0 + 6002).working);
+  fs.appendFileSync(file2, log(noise(6050))); written(6050);
+  assert.ok(codex.look(dir, id2, t0 + 6051).working, 'and stays known as the log grows');
+  fs.appendFileSync(file2, log(call(6060, 'c', true))); written(6060);
+  assert.deepStrictEqual(codex.look(dir, id2, t0 + 6060 + codex.WAIT_S), { known: true, ask: 'approval request', working: false, running: true, at: t0 + 6060 });
+  assert.deepStrictEqual(codex.look(dir, '01a23709-ea74-7751-9581-000000000001', t0), { known: false, ask: '', working: false, at: 0 });
   fs.rmSync(dir, { recursive: true });
 }
 
