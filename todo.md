@@ -8,6 +8,7 @@
 - [ ] click-to-terminal for iTerm
 - [ ] a test of the window's roster against sample CLI files, since those files are undocumented and may change
 - [ ] a Stop hook for Antigravity documented in the README, once its hook format is confirmed
+- [x] window dragged by the space around the small faces too (only the faces are click targets); a window that grows past the bottom of the screen moves up (2026-12-12)
 - [x] Codex PermissionRequest hook trusted by K (2026-12-11) and seen to fire on Kaiti's live session (2026-12-12); with the automatic reviewer on, the circle waits 20 s
 - [x] a Codex session in a turn it continued by itself (no new prompt) is shown as working: turn state read from the session log (2026-12-11)
 - [x] soft red pulsing circle on a session that waits for the user: Claude Code from the session record's "waiting" status, Codex inferred from the session log (window/codex.js); listed first and counted in red (2026-12-10)

@@ -52,16 +52,24 @@ app.whenReady().then(() => {
   win.loadFile(path.join(__dirname, 'index.html'));
   win.once('ready-to-show', () => win.showInactive());
 
-  const save = () => {
+  // "home" is where the user put the window (its right edge and top); "set" is where the
+  // window was last placed from here, so that a move of our own is not taken for a drag.
+  let home = { right, top }, set = { x: right - w, y: top };
+  win.on('moved', () => {
     const b = win.getBounds();
-    try { fs.writeFileSync(POS, JSON.stringify({ right: b.x + b.width, top: b.y })); } catch (e) {}
-  };
-  win.on('moved', save);
+    if (b.x === set.x && b.y === set.y) return;
+    home = { right: b.x + b.width, top: b.y };
+    try { fs.writeFileSync(POS, JSON.stringify(home)); } catch (e) {}
+  });
 
-  // The page asks for the size its content needs; the right edge stays where it is.
+  // The page asks for the size its content needs. The right edge stays where the user put
+  // it, and so does the top, unless the window would then reach below the screen: it is
+  // moved up for as long as it is that tall.
   ipcMain.on('size', (_e, width, height) => {
-    const b = win.getBounds();
-    win.setBounds({ x: b.x + b.width - width, y: b.y, width, height });
+    const x = home.right - width;
+    const work = screen.getDisplayMatching({ x, y: home.top, width, height }).workArea;
+    set = { x, y: Math.max(work.y, Math.min(home.top, work.y + work.height - height)) };
+    win.setBounds({ ...set, width, height });
   });
   ipcMain.on('quit', () => app.quit());
   ipcMain.on('about', openAbout);

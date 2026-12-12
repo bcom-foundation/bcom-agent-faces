@@ -186,8 +186,10 @@ agent states one. The conversation is never recorded, and nothing leaves the mac
 6. **Window.** `cd window && npm install && npx electron --version` (the last command fetches
    Electron's binary, about 250 MB, which current versions download at first use), then
    `<repo>/faces on`. Link `faces` into a folder
-   on your PATH to call it from anywhere. Drag the window where you want it; it remembers the
-   place.
+   on your PATH to call it from anywhere. Drag the window where you want it, by any
+   part that is not a face (a click on a face brings its terminal forward); it remembers
+   the place. When it grows with the number of sessions and would reach below the screen,
+   it moves up, and returns when it is shorter again.
 7. **Link in the status line** (optional, macOS). `faces click on` makes the face in the
    status line a link that shows or quits the window; see below for how.
 

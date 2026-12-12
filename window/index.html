@@ -17,10 +17,12 @@
   .num { font-size:11px; color:#aeb9d2; font-variant-numeric:tabular-nums; }
   #count { flex:none; font-size:10.5px; color:#8e9bb8; text-align:center; border-top:1px solid #232e52; padding:5px 0 3px; }
   /* The grid scrolls when there are more rows than the window shows. */
-  #scroll { flex:1; min-height:0; overflow-y:auto; -webkit-app-region:no-drag; }
+  /* The window is dragged by anything that is not a face: also by the space around the small ones. */
+  #scroll { flex:1; min-height:0; overflow-y:auto; }
   #scroll::-webkit-scrollbar { width:5px; }
   #scroll::-webkit-scrollbar-thumb { background:#2a3760; border-radius:3px; }
   #grid { display:grid; grid-template-columns:repeat(5, 38px); gap:7px; justify-content:center; padding:5px 0 10px; }
+  .mini, .fold { -webkit-app-region:no-drag; }
   .mini { width:38px; height:38px; border-radius:12px; cursor:pointer; box-sizing:border-box; padding:2px; position:relative; --c:#af87ff; }
   .mini svg { width:34px; height:34px; display:block; }
   .mini.asleep { opacity:.42; }
