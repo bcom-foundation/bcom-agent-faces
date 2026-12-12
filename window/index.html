@@ -75,8 +75,10 @@
        color:#8e9bb8; background:#243158; font-size:12px; cursor:pointer; opacity:0; transition:opacity .15s; -webkit-app-region:no-drag; }
   #i { position:fixed; top:2px; right:28px; width:16px; height:16px; line-height:16px; text-align:center; border-radius:50%;
        color:#8e9bb8; background:#243158; font-size:11px; font-weight:700; cursor:pointer; opacity:0; transition:opacity .15s; -webkit-app-region:no-drag; }
-  body:hover #x, body:hover #i { opacity:1; }
-  #x:hover, #i:hover { color:#eef1f8; }
+  #m { position:fixed; top:2px; right:49px; width:16px; height:16px; line-height:13px; text-align:center; border-radius:50%;
+       color:#8e9bb8; background:#243158; font-size:12px; font-weight:700; cursor:pointer; opacity:0; transition:opacity .15s; -webkit-app-region:no-drag; }
+  body:hover #x, body:hover #i, body:hover #m { opacity:1; }
+  #x:hover, #i:hover, #m:hover { color:#eef1f8; }
 </style>
 </head>
 <body>
@@ -86,6 +88,7 @@
   <div id="count"></div>
   <div id="scroll"><div id="grid"></div></div>
 </div>
+<div id="m" title="Menu: hide, arrange, start at login, quit">⋯</div>
 <div id="i" title="About the readings">?</div>
 <div id="x" title="Close">×</div>
 <script>
@@ -478,7 +481,7 @@ async function openTerminal(key) {
 const safely = f => { try { f(); } catch (e) { console.error(e); } };
 
 // A small face dragged onto another takes its place, and the arrangement is kept
-// (order.json) until "Arrange faces automatically" in the menu-bar icon's menu. A press
+// (order.json) until "Arrange faces automatically" in the window's menu. A press
 // that does not move is a click.
 let drag = null, dragEnded = 0;
 grid.addEventListener('pointerdown', e => {
@@ -526,6 +529,7 @@ grid.addEventListener('click', e => {
 big.querySelector('.face').addEventListener('click', () => openTerminal(shownKey()));
 document.getElementById('x').addEventListener('click', () => ipcRenderer.send('quit'));
 document.getElementById('i').addEventListener('click', () => ipcRenderer.send('about'));
+document.getElementById('m').addEventListener('click', () => ipcRenderer.send('menu'));
 safely(refresh);
 // Nothing is read or drawn while the window is hidden.
 setInterval(() => { if (!document.hidden) safely(refresh); }, REFRESH_MS);

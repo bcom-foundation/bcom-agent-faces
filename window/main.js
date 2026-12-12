@@ -90,7 +90,9 @@ app.whenReady().then(() => {
   }
   app.on('will-quit', () => globalShortcut.unregisterAll());
 
-  // The menu-bar icon: hide or show the window, start it at login, quit.
+  // The menu: hide or show the window, arrange the faces, start it at login, quit. It
+  // opens from the ⋯ button of the window, from a right-click on a face, and from the
+  // menu-bar icon, which a full menu bar hides behind the notch of a MacBook.
   const menu = () => Menu.buildFromTemplate([
     { label: win.isVisible() ? 'Hide faces' : 'Show faces', accelerator: cfg.hotkey || undefined, click: toggleVisible },
     { label: 'Start at login', type: 'checkbox', checked: fs.existsSync(LOGIN_PLIST),
@@ -101,6 +103,8 @@ app.whenReady().then(() => {
     { type: 'separator' },
     { label: 'Quit faces', click: () => app.quit() },
   ]);
+  ipcMain.on('menu', () => menu().popup({ window: win }));
+  win.webContents.on('context-menu', () => menu().popup({ window: win }));
   try {
     tray = new Tray(path.join(__dirname, 'trayTemplate.png'));
     tray.setToolTip('Agent faces');

@@ -190,10 +190,11 @@ agent states one. The conversation is never recorded, and nothing leaves the mac
    row (a short bar marks it when the pointer is over the window) or by any other part that
    is not a face (a click on a face brings its terminal forward); it remembers
    the place. Drag a small face onto another to give it that place: your arrangement is
-   kept, new sessions follow it, and "Arrange faces automatically" in the menu-bar icon's
-   menu returns to the automatic order (those that need you, those at work, then the most
-   recently active). When it grows with the number of sessions and would reach below the screen,
-   it moves up, and returns when it is shorter again.
+   kept, new sessions follow it, and "Arrange faces automatically" in the window's menu
+   (the ⋯ button in its top row) returns to the automatic order: those that need you,
+   those at work, then the most recently active. When the window grows with the number of
+   sessions and would reach below the screen, it moves up, and returns when it is shorter
+   again.
 7. **Link in the status line** (optional, macOS). `faces click on` makes the face in the
    status line a link that shows or quits the window; see below for how.
 
@@ -203,11 +204,15 @@ the settings file).
 
 ## Turning the window on and off
 
-- **Menu bar.** While it runs, the window has a small face icon in the menu bar: Hide faces
-  or Show faces, Start at login, Quit faces. Hidden, it reads and draws nothing. In a
-  full-screen space the menu bar appears when the pointer reaches the top of the screen. On
-  a MacBook with a notch and a full menu bar, macOS can place the icon behind the notch,
-  where it cannot be seen or moved; use the command or the status-line link instead.
+- **Menu.** The ⋯ button in the window's top row (it appears with ? and × when the pointer
+  is over the window) opens a menu: Hide faces, Arrange faces automatically, Start at
+  login, About the readings, Quit faces. A right-click on a face opens the same menu.
+  Hidden, the window reads and draws nothing.
+- **Menu bar.** While it runs, the window also has a small face icon in the menu bar with
+  that menu, which is how a hidden window is shown again. In a full-screen space the menu
+  bar appears when the pointer reaches the top of the screen. On a MacBook with a notch
+  and a full menu bar, macOS can place the icon behind the notch, where it cannot be seen
+  or moved; use the command, the keyboard shortcut or the status-line link instead.
 - **Command.** `faces on`, `faces off`, `faces toggle`, `faces status`; `faces login on` and
   `faces login off` set whether it starts at login (a LaunchAgent, `one.bcom.agent-faces`).
 - **Status line.** After `faces click on`, Cmd+click the emoji and face in the Claude Code
