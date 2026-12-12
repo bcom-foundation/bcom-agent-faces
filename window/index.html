@@ -33,6 +33,9 @@
   .mini.asleep { opacity:.42; }
   .mini.fresh { box-shadow:0 0 0 1.5px rgba(211,219,234,.38); }
   .mini.sel { background:#243158; }
+  /* A small face taken to another place in the grid, and the face it would be dropped on. */
+  .mini.held { pointer-events:none; z-index:5; opacity:.9; }
+  .mini.drop { outline:2px solid #d3dbea; outline-offset:1px; }
   /* A session at work: a ring in the agent's color whose glow breathes, a badge of dots
      lit in turn, and eyes that move from side to side. None of it is a CSS animation: a
      running animation keeps the compositor awake at the display's frame rate, which was
@@ -95,6 +98,8 @@ const cfg = require(path.join(__dirname, 'config.js')).load();
 const looks = require(path.join(__dirname, 'looks.js'));
 const designs = require(path.join(__dirname, 'designs'));
 const codex = require(path.join(__dirname, 'codex.js'));
+const open = require(path.join(__dirname, 'open.js'));
+const order = require(path.join(__dirname, 'order.js'));
 looks.configure(cfg.agents);
 const { CATALOG, agentDef } = looks;
 const design = designs[cfg.design] || designs.soft;
@@ -107,6 +112,7 @@ const ASLEEP_S = 2 * 3600;       // idle for longer: eyes closed, dimmed, folded
 const OTHER_AGENT_S = 24 * 3600; // sessions of other CLIs are listed this long after a prompt or a reading
 const BUSY_CAP_S = 2 * 3600;     // an inferred "working" is dropped after this long without a reading
 const LONG_TURN_S = 7 * 86400;   // a Codex session still in a turn is listed this long after its last reading
+const OPEN_GRACE_S = 60;         // a session active this recently is listed even if it is not yet seen open
 const MAX_SESSIONS = 400;        // beyond this the oldest are left out, and the count says so
 const REFRESH_MS = 2000;         // how often the sessions and readings are read again
 const MAX_ROWS = 6;              // rows of small faces shown before the grid scrolls
@@ -199,8 +205,9 @@ const alive = pid => { try { process.kill(+pid, 0); return true; } catch (e) { r
 
 const codexState = (session, now) => codex.look(cfg.codexDir, session, now, path.join(cfg.data, cfg.codexAgent, 'waiting', session + '.json'));
 
-// Every session worth a face: running Claude Code sessions, and sessions of any other
-// agent with a recent reading. Each gets its readings, status and time of last activity.
+// Every session worth a face: running Claude Code sessions, open sessions of Codex and
+// Antigravity, and sessions of any other agent with a recent reading. Each gets its
+// readings, status and time of last activity.
 function roster() {
   const now = Date.now() / 1000, prompts = lastPrompts(), out = [];
   const mine = readings(cfg.claudeAgent);
@@ -229,6 +236,19 @@ function roster() {
     }
   }
   for (const [session, p] of Object.entries(prompts)) if (!p.claude && now - p.ts <= OTHER_AGENT_S) others.set(p.agent + ':' + session, { agent: p.agent, session });
+  // Where it can be told which sessions are open (open.js), those are the ones listed: an
+  // open one gets a face however long it has been idle, and a closed one loses its face.
+  const openNow = open.sessions();
+  for (const [kind, agent] of [['codex', cfg.codexAgent], ['antigravity', cfg.antigravityAgent]]) {
+    const ids = openNow[kind];
+    if (!ids || agent === cfg.claudeAgent) continue;
+    for (const id of ids) if (kind !== 'codex' || codex.userThread(cfg.codexDir, id)) others.set(agent + ':' + id, { agent, session: id });
+    for (const [key, o] of others) {
+      if (o.agent !== agent || ids.has(o.session)) continue;
+      const r = readings(agent)[o.session], seen = Math.max(r ? r.last.ts : 0, prompts[o.session] ? prompts[o.session].ts : 0);
+      if (now - seen > OPEN_GRACE_S) others.delete(key);
+    }
+  }
   for (const { agent, session } of others.values()) {
     const r = readings(agent)[session] || {}, p = prompts[session] || { ts: 0 }, read = r.last ? r.last.ts : 0;
     // A Codex session's log says whether it is in a turn and whether it waits for an approval (codex.js).
@@ -277,6 +297,15 @@ function assignLooks(sessions) {
   try { fs.writeFileSync(STORE, JSON.stringify(stored)); } catch (e) {}
 }
 
+// The order the user gave the small faces by dragging them, if any (order.js).
+const ORDER = path.join(ipcRenderer.sendSync('userData'), 'order.json');
+let manual = [];
+try { const m = JSON.parse(fs.readFileSync(ORDER, 'utf8')); if (Array.isArray(m)) manual = m.filter(k => typeof k === 'string'); } catch (e) {}
+function setManual(keys) {
+  manual = keys;
+  try { if (keys.length) fs.writeFileSync(ORDER, JSON.stringify(keys)); else fs.rmSync(ORDER, { force: true }); } catch (e) {}
+}
+
 const big = document.getElementById('big'), grid = document.getElementById('grid'), count = document.getElementById('count');
 const anim = {};             // key -> { cur, tgt, blink, look, agent, asleep, busy, drawn }
 const panel = document.getElementById('panel');
@@ -304,6 +333,7 @@ function paint(key) {
 const shownKey = () => hover || focusKey;
 
 function refresh() {
+  if (drag && drag.on) return;         // a face is being moved: the grid stays as it is
   list = roster();
   const total = list.length;
   if (!total) {
@@ -317,8 +347,14 @@ function refresh() {
   const byPrompt = [...list].sort((a, b) => b.prompt - a.prompt || b.active - a.active);
   focusKey = byPrompt[0].key;
 
-  const order = { ask: 0, busy: 1, fresh: 2, idle: 3, asleep: 4 };
-  list.sort((a, b) => order[a.state] - order[b.state] || b.active - a.active);
+  // Automatic order: those that need the user, those at work, then by last activity.
+  // Faces the user has arranged keep their places, and the others follow.
+  const first = { ask: 0, busy: 1, fresh: 2, idle: 3, asleep: 4 };
+  list.sort((a, b) => first[a.state] - first[b.state] || b.active - a.active);
+  if (manual.length) {
+    const place = new Map(order.arrange(list.map(s => s.key), manual).map((k, i) => [k, i]));
+    list.sort((a, b) => place.get(a.key) - place.get(b.key));
+  }
   list = list.slice(0, MAX_SESSIONS);
   if (hover && !list.some(s => s.key === hover)) hover = null;
   assignLooks(list);
@@ -366,7 +402,7 @@ function showBig() {
   setText(big.querySelector('.num'), s.last
     ? 'V ' + signed(t.v) + arrow(t.v, p.valence) + '   A ' + String(+t.a.toFixed(2)) + arrow(t.a, p.arousal) : '');
   const age = big.querySelector('.age');
-  const text = note && note.key === s.key ? note.text : s.ask ? 'needs you · ' + s.ask : s.busy ? 'working' : s.state === 'asleep' ? 'asleep · last active ' + ago(s.active) : s.quiet ? 'in a turn · last activity ' + ago(s.active) : (s.last ? 'replied ' : 'last prompt ') + ago(s.active);
+  const text = note && note.key === s.key ? note.text : s.ask ? 'needs you · ' + s.ask : s.busy ? 'working' : s.state === 'asleep' ? (s.active ? 'asleep · last active ' + ago(s.active) : 'asleep') : s.quiet ? 'in a turn · last activity ' + ago(s.active) : (s.last ? 'replied ' : 'last prompt ') + ago(s.active);
   if (age.dataset.t !== text) {       // rewritten only on change, so the dots keep their rhythm
     age.dataset.t = text;
     age.classList.toggle('working', text === 'working');
@@ -440,9 +476,49 @@ async function openTerminal(key) {
   if (!r.ok) setTimeout(() => { if (note && note.key === key) { note = null; showBig(); } }, 5000);
 }
 const safely = f => { try { f(); } catch (e) { console.error(e); } };
-grid.addEventListener('mouseover', e => { const m = e.target.closest('.mini'); if (m) { hover = m.dataset.k; safely(showBig); } });
+
+// A small face dragged onto another takes its place, and the arrangement is kept
+// (order.json) until "Arrange faces automatically" in the menu-bar icon's menu. A press
+// that does not move is a click.
+let drag = null, dragEnded = 0;
+grid.addEventListener('pointerdown', e => {
+  const m = e.target.closest('.mini');
+  if (m && e.button === 0) drag = { el: m, key: m.dataset.k, x: e.clientX, y: e.clientY, on: false, over: null };
+});
+window.addEventListener('pointermove', e => {
+  if (!drag) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (!drag.on) {
+    if (Math.hypot(dx, dy) < 6) return;
+    drag.on = true; drag.el.classList.add('held');
+  }
+  drag.el.style.transform = `translate(${dx}px, ${dy}px)`;
+  const under = document.elementFromPoint(e.clientX, e.clientY), over = (under && under.closest('.mini')) || null;
+  if (over !== drag.over) {
+    if (drag.over) drag.over.classList.remove('drop');
+    if (over) over.classList.add('drop');
+    drag.over = over;
+  }
+});
+function endDrag(dropped) {
+  const d = drag;
+  drag = null;
+  if (!d || !d.on) return;
+  d.el.classList.remove('held'); d.el.style.transform = '';
+  if (d.over) d.over.classList.remove('drop');
+  dragEnded = Date.now();
+  if (dropped && d.over) setManual(order.move(list.map(s => s.key), d.key, d.over.dataset.k));
+  gridKeys = '';
+  safely(refresh);
+}
+window.addEventListener('pointerup', () => endDrag(true));
+window.addEventListener('pointercancel', () => endDrag(false));
+ipcRenderer.on('arrange-auto', () => { setManual([]); safely(refresh); });
+
+grid.addEventListener('mouseover', e => { const m = e.target.closest('.mini'); if (m && !(drag && drag.on)) { hover = m.dataset.k; safely(showBig); } });
 grid.addEventListener('mouseleave', () => { hover = null; safely(showBig); });
 grid.addEventListener('click', e => {
+  if (Date.now() - dragEnded < 300) return;      // the release that ends a drag
   if (e.target.closest('.fold')) { unfolded = !unfolded; return safely(refresh); }
   const m = e.target.closest('.mini');
   if (m) openTerminal(m.dataset.k);
@@ -453,7 +529,10 @@ document.getElementById('i').addEventListener('click', () => ipcRenderer.send('a
 safely(refresh);
 // Nothing is read or drawn while the window is hidden.
 setInterval(() => { if (!document.hidden) safely(refresh); }, REFRESH_MS);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) safely(refresh); });
+const readOpen = () => open.read(() => safely(refresh));
+readOpen();
+setInterval(() => { if (!document.hidden) readOpen(); }, open.WATCH_MS);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { safely(refresh); readOpen(); } });
 blinkLoop();
 </script>
 </body>

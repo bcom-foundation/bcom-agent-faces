@@ -144,6 +144,12 @@ for (const design of Object.values(designs)) {
   fs.appendFileSync(file2, log(call(6060, 'c', true))); written(6060);
   assert.deepStrictEqual(codex.look(dir, id2, t0 + 6060 + codex.WAIT_S), { known: true, ask: 'approval request', working: false, running: true, at: t0 + 6060 });
   assert.deepStrictEqual(codex.look(dir, '01a23709-ea74-7751-9581-000000000001', t0), { known: false, ask: '', working: false, at: 0 });
+  // Helper threads (the reviewer, spawned agents) are told from the user's sessions by their first record.
+  const id3 = '01a23709-ea74-7751-9581-00fbe62a29bb';
+  fs.writeFileSync(path.join(day, 'rollout-z-' + id3 + '.jsonl'), JSON.stringify({ type: 'session_meta', payload: { id: id3, parent_thread_id: id2, source: { subagent: { other: 'guardian' } } } }) + '\n');
+  assert.strictEqual(codex.userThread(dir, id3), false);
+  assert.strictEqual(codex.userThread(dir, id2), true);
+  assert.strictEqual(codex.userThread(dir, '01a23709-ea74-7751-9581-000000000002'), false, 'no log');
   // With Codex's automatic reviewer on, a request counts only once the reviewer has had its time.
   fs.writeFileSync(path.join(dir, 'config.toml'), 'model = "x"\napprovals_reviewer = "auto_review"\n');
   fs.writeFileSync(noteFile, JSON.stringify({ ts: t0 + 6099, transcript: file2 }));
@@ -158,10 +164,39 @@ for (const design of Object.values(designs)) {
   fs.rmSync(dir, { recursive: true });
 }
 
+// Open sessions of Codex and Antigravity, from the files their processes hold (open.js).
+{
+  const open = require('./open');
+  const a = '01a23709-ea74-7751-9581-00fbe62a29b9', b = '01a26789-5ce4-7fe3-8a52-7284ac21a88b', g = '4978fd7a-a75e-4af7-95de-ab5c5fe7626e';
+  const lsof = ['p100', 'ccodex', 'n/Users/x/.codex/sessions/2026/12/02/rollout-2026-12-02T14-55-26-' + a + '.jsonl', 'n/dev/null',
+    'n/Users/x/.codex/sessions/2026/12/12/rollout-2026-12-12T00-56-25-' + b + '.jsonl',
+    'p101', 'ccodex', 'n/dev/ttys001', 'p200', 'cagy', 'n/Users/x/.gemini/antigravity-cli/presence', 'n/Users/x/.gemini/antigravity-cli/presence/' + g + '.lock',
+    'p300', 'cvim', 'n/tmp/rollout-x-' + a + '.jsonl'].join('\n');
+  const p = open.parse(lsof);
+  assert.deepStrictEqual([p.codex.processes, [...p.codex.ids], p.antigravity.processes, [...p.antigravity.ids]], [2, [a, b], 1, [g]]);
+  // A CLI that runs but holds no session file tells nothing until it has been seen to hold one.
+  assert.strictEqual(open.take('p1\nccodex\nn/dev/null').codex, null);
+  assert.deepStrictEqual([...open.take('p1\nccodex\nn/dev/null').antigravity], [], 'no process: no open session');
+  assert.deepStrictEqual([...open.take(lsof).codex], [a, b]);
+  assert.deepStrictEqual([...open.take('p1\nccodex\nn/dev/null').codex], [], 'seen before: now none is open');
+  assert.deepStrictEqual([...open.take('').codex], []);
+}
+
+// The user's own arrangement of the small faces (order.js).
+{
+  const order = require('./order');
+  assert.deepStrictEqual(order.arrange(['a', 'b', 'c', 'd'], []), ['a', 'b', 'c', 'd']);
+  assert.deepStrictEqual(order.arrange(['a', 'b', 'c', 'd'], ['c', 'gone', 'a']), ['c', 'a', 'b', 'd'], 'arranged first, new ones after');
+  assert.deepStrictEqual(order.move(['a', 'b', 'c', 'd'], 'a', 'c'), ['b', 'c', 'a', 'd'], 'forward: lands after the target');
+  assert.deepStrictEqual(order.move(['a', 'b', 'c', 'd'], 'd', 'b'), ['a', 'd', 'b', 'c'], 'back: lands before the target');
+  assert.deepStrictEqual(order.move(['a', 'b'], 'a', 'a'), ['a', 'b']);
+  assert.deepStrictEqual(order.move(['a', 'b'], 'x', 'a'), ['a', 'b']);
+}
+
 // Settings: defaults with no file, and ~ expanded.
 process.env.AGENT_FACES_CONFIG = '/nonexistent/config.json';
 const cfg = require('./config').load();
 assert.ok(cfg.data.endsWith('/.agent-faces/data') && !cfg.data.includes('~') && cfg.claudeAgent === 'claude' && cfg.claudeDirs.length === 1 && cfg.animationHz === 5 && cfg.hotkey === '');
-assert.ok(cfg.codexAgent === 'codex' && cfg.codexDir.endsWith('/.codex') && cfg.histories.some(h => h.file === cfg.codexDir + '/history.jsonl'));
+assert.ok(cfg.codexAgent === 'codex' && cfg.antigravityAgent === 'antigravity' && cfg.codexDir.endsWith('/.codex') && cfg.histories.some(h => h.file === cfg.codexDir + '/history.jsonl'));
 
 console.log('ok:', drawn, 'faces drawn,', Object.keys(designs).length, 'design(s)');

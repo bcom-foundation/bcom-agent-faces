@@ -189,7 +189,10 @@ agent states one. The conversation is never recorded, and nothing leaves the mac
    on your PATH to call it from anywhere. Drag the window where you want it, by its top
    row (a short bar marks it when the pointer is over the window) or by any other part that
    is not a face (a click on a face brings its terminal forward); it remembers
-   the place. When it grows with the number of sessions and would reach below the screen,
+   the place. Drag a small face onto another to give it that place: your arrangement is
+   kept, new sessions follow it, and "Arrange faces automatically" in the menu-bar icon's
+   menu returns to the automatic order (those that need you, those at work, then the most
+   recently active). When it grows with the number of sessions and would reach below the screen,
    it moves up, and returns when it is shorter again.
 7. **Link in the status line** (optional, macOS). `faces click on` makes the face in the
    status line a link that shows or quits the window; see below for how.
@@ -270,6 +273,13 @@ Electron binary to use instead of `window/node_modules`.
   red circle, is listed first, and is counted in red above the small faces ("1 needs you").
 - **Other CLIs** have no such record. Their sessions are known from a reading or a prompt in
   the last 24 hours, and "working" is inferred when a prompt is newer than the last reading.
+- **Codex and Antigravity** keep no list of open sessions either, but each holds a file
+  open for every session that is loaded: Codex the session's log, Antigravity a lock
+  (`~/.gemini/antigravity-cli/presence/<id>.lock`). The window reads them with `lsof` every
+  20 seconds (`window/open.js`) and lists exactly the open sessions: one that has been idle
+  for days keeps its face, asleep, and one you have closed loses it within 20 seconds. The
+  helper threads Codex starts (its reviewer, spawned agents) are left out. If it cannot be
+  told (no `lsof`, or a version that holds no such file), the 24-hour rule above applies.
 - **Codex** writes a log per session (`~/.codex/sessions/…/rollout-*-<id>.jsonl`, read in
   `window/codex.js`), and the window takes "working" from it: a turn runs from a
   `task_started` event to the next `task_complete` or `turn_aborted`, and a session works
@@ -294,7 +304,7 @@ Electron binary to use instead of `window/node_modules`.
   and the reviewer approves most requests itself (in 3 to 11 s in the six seen). The window
   then waits 20 seconds, with or without the hook, before it circles the session, so that
   only a request left to you is shown.
-  Antigravity sessions are not detected.
+  A wait in an Antigravity session is not detected.
 - **The session you last spoke to** comes from the prompt histories the CLIs keep.
 
 These files are internals of the CLIs, not documented interfaces, and may change with an
@@ -363,7 +373,8 @@ node window/test.js                    # looks, designs, settings
   reviewer approved the request 3 s later. A request that reached the user has not yet been
   seen with the hook; the inference from the session log has (Codex 0.175), and so has
   "working" read from the log (Codex 0.177). The log's format is not documented and may
-  change.
+  change, and so may the files the CLIs hold open, from which the open sessions are read
+  (seen with Codex 0.177 and the Antigravity CLI of December 2026).
 
 ## License
 

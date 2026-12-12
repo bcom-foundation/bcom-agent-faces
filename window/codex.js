@@ -112,6 +112,18 @@ function autoReview(dir) {
   return on;
 }
 
+// Whether a session is one the user opened: Codex also keeps logs for the helper threads
+// it starts (its reviewer, spawned agents), and their first record names the parent.
+const userCache = {};
+function userThread(dir, id) {
+  if (id in userCache) return userCache[id];
+  const file = rolloutPath(dir, id);
+  if (!file) return false;
+  let head = '';
+  try { const fd = fs.openSync(file, 'r'), buf = Buffer.alloc(4096); head = buf.toString('utf8', 0, fs.readSync(fd, buf, 0, 4096, 0)); fs.closeSync(fd); } catch (e) { return false; }
+  return (userCache[id] = !/"parent_thread_id"|"subagent"/.test(head));
+}
+
 function readTail(file, size, bytes) {
   const n = Math.min(bytes, size), fd = fs.openSync(file, 'r'), buf = Buffer.alloc(n);
   try { fs.readSync(fd, buf, 0, n, size - n); } finally { fs.closeSync(fd); }
@@ -156,4 +168,4 @@ function look(dir, id, now, noteFile) {
 }
 const asking = (dir, id, now, noteFile) => look(dir, id, now, noteFile).ask;
 
-module.exports = { scan, pendingRequest, rolloutPath, look, asking, WAIT_S, REVIEW_WAIT_S, QUIET_S };
+module.exports = { scan, pendingRequest, rolloutPath, userThread, look, asking, WAIT_S, REVIEW_WAIT_S, QUIET_S };

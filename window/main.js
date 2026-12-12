@@ -95,6 +95,8 @@ app.whenReady().then(() => {
     { label: win.isVisible() ? 'Hide faces' : 'Show faces', accelerator: cfg.hotkey || undefined, click: toggleVisible },
     { label: 'Start at login', type: 'checkbox', checked: fs.existsSync(LOGIN_PLIST),
       click: item => execFile(FACES, ['login', item.checked ? 'on' : 'off'], () => {}) },
+    { label: 'Arrange faces automatically', enabled: fs.existsSync(path.join(app.getPath('userData'), 'order.json')),
+      click: () => win.webContents.send('arrange-auto') },
     { label: 'About the readings…', click: openAbout },
     { type: 'separator' },
     { label: 'Quit faces', click: () => app.quit() },
