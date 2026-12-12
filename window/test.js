@@ -144,6 +144,17 @@ for (const design of Object.values(designs)) {
   fs.appendFileSync(file2, log(call(6060, 'c', true))); written(6060);
   assert.deepStrictEqual(codex.look(dir, id2, t0 + 6060 + codex.WAIT_S), { known: true, ask: 'approval request', working: false, running: true, at: t0 + 6060 });
   assert.deepStrictEqual(codex.look(dir, '01a23709-ea74-7751-9581-000000000001', t0), { known: false, ask: '', working: false, at: 0 });
+  // With Codex's automatic reviewer on, a request counts only once the reviewer has had its time.
+  fs.writeFileSync(path.join(dir, 'config.toml'), 'model = "x"\napprovals_reviewer = "auto_review"\n');
+  fs.writeFileSync(noteFile, JSON.stringify({ ts: t0 + 6099, transcript: file2 }));
+  fs.appendFileSync(file2, log(result(6090, 'c'), call(6099, 'd', true))); written(6099);
+  assert.strictEqual(codex.asking(dir, id2, t0 + 6099 + codex.REVIEW_WAIT_S - 1, noteFile), '', 'the reviewer may still answer');
+  assert.ok(codex.look(dir, id2, t0 + 6105, noteFile).working, 'and the session works meanwhile');
+  assert.strictEqual(codex.asking(dir, id2, t0 + 6099 + codex.REVIEW_WAIT_S, noteFile), 'approval request');
+  assert.strictEqual(codex.asking(dir, id2, t0 + 6099 + codex.REVIEW_WAIT_S, undefined), 'approval request', 'the same from the log alone');
+  assert.strictEqual(codex.asking(dir, id2, t0 + 6099 + codex.WAIT_S, undefined), '');
+  fs.rmSync(path.join(dir, 'config.toml'));
+  assert.strictEqual(codex.asking(dir, id2, t0 + 6101, noteFile), 'approval request', 'without the reviewer the note counts at once');
   fs.rmSync(dir, { recursive: true });
 }
 

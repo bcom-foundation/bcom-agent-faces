@@ -12,7 +12,7 @@
 // 1. The hook (codex_waiting.py, installed by "faces codex on"). Codex runs it when it is
 //    about to show an approval prompt, and it writes <data>/<agent>/waiting/<session>.json
 //    with the time. The session waits from then until its log shows a tool result or the
-//    end of the turn.
+//    end of the turn. (Seen on a live session, Codex 0.177.)
 // 2. The session log alone (~/.codex/sessions/YYYY/MM/DD/rollout-*-<id>.jsonl), for a
 //    session without the hook. The log holds every tool call and every result, and a
 //    command that asks to run outside the sandbox ("sandbox_permissions":
@@ -29,6 +29,7 @@ const TAIL_BYTES = 512 * 1024;
 const MAX_CALLS = 30;            // how far back in the running turn an unanswered call is looked for
 const MARKER_S = 24 * 3600;      // a hook's note older than this is ignored
 const NO_LOG_S = 15 * 60;        // and one whose session log cannot be read counts this long
+const REVIEW_WAIT_S = 20;        // with Codex's automatic reviewer on, a request counts once it is this old
 const QUIET_S = 10 * 60;         // an open turn whose log has been silent this long is not shown as working
 const LONG_TAIL_BYTES = 8 * 1024 * 1024;   // read once when the usual tail holds no start or end of a turn
 
@@ -94,6 +95,23 @@ function note(file) {
   } catch (e) { return null; }
 }
 
+// Whether Codex's automatic reviewer answers approval requests before the user is asked
+// (approvals_reviewer = "auto_review" in Codex's config.toml). Codex runs the hook, and
+// logs the call, before the reviewer has answered; its answers took 3 to 11 s in the six
+// requests seen, so the session is taken to wait for the user only after REVIEW_WAIT_S.
+const reviewCache = {};
+function autoReview(dir) {
+  const file = path.join(dir, 'config.toml');
+  let st;
+  try { st = fs.statSync(file); } catch (e) { return false; }
+  const c = reviewCache[file];
+  if (c && c.mtime === st.mtimeMs) return c.on;
+  let on = false;
+  try { on = /^\s*approvals_reviewer\s*=\s*["']auto_review["']/m.test(fs.readFileSync(file, 'utf8')); } catch (e) {}
+  reviewCache[file] = { mtime: st.mtimeMs, on };
+  return on;
+}
+
 function readTail(file, size, bytes) {
   const n = Math.min(bytes, size), fd = fs.openSync(file, 'r'), buf = Buffer.alloc(n);
   try { fs.readSync(fd, buf, 0, n, size - n); } finally { fs.closeSync(fd); }
@@ -112,7 +130,7 @@ function look(dir, id, now, noteFile) {
   let file = rolloutPath(dir, id), st = null;
   if (file) try { st = fs.statSync(file); } catch (e) { delete pathCache[id]; }
   if (!st && m && m.transcript) try { st = fs.statSync(file = m.transcript); } catch (e) {}
-  if (!st) return { known: false, ask: m && now - m.ts < NO_LOG_S ? 'approval request' : '', working: false, at: 0 };
+  if (!st) return { known: false, ask: m && now - m.ts < NO_LOG_S && now - m.ts >= (autoReview(dir) ? REVIEW_WAIT_S : 0) ? 'approval request' : '', working: false, at: 0 };
   let c = cache[id];
   if (!c || c.file !== file || c.mtime !== st.mtimeMs || c.size !== st.size) {
     let end = { resolved: 0, request: null, turn: '' };
@@ -130,11 +148,12 @@ function look(dir, id, now, noteFile) {
     c = cache[id] = { file, mtime: st.mtimeMs, size: st.size, end };
   }
   const end = c.end, written = st.mtimeMs / 1000, running = end.turn === 'open';
-  const ask = (m && end.resolved < m.ts) || (end.request && now - end.request.since >= WAIT_S) ? 'approval request' : '';
+  const review = autoReview(dir), noteWait = review ? REVIEW_WAIT_S : 0, logWait = review ? REVIEW_WAIT_S : WAIT_S;
+  const ask = (m && end.resolved < m.ts && now - m.ts >= noteWait) || (end.request && now - end.request.since >= logWait) ? 'approval request' : '';
   // After a turn Codex still writes settings events to the log, so the time of an idle
   // session is that of its last turn event, not of the file.
   return { known: true, ask, working: running && !ask && now - written < QUIET_S, running, at: running ? written : end.resolved };
 }
 const asking = (dir, id, now, noteFile) => look(dir, id, now, noteFile).ask;
 
-module.exports = { scan, pendingRequest, rolloutPath, look, asking, WAIT_S, QUIET_S };
+module.exports = { scan, pendingRequest, rolloutPath, look, asking, WAIT_S, REVIEW_WAIT_S, QUIET_S };

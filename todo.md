@@ -3,11 +3,12 @@
 - [ ] check that the window shows above a full-screen app (panel type set, not verified)
 - [ ] check on a Codex session that the log record carries a tty (written by log_valence.py from the Codex hook; tested under Claude Code only)
 - [ ] look at the Codex status line on a session that has replied, once the feature is on for the shared server (seen in an isolated new session only, which shows "no reading yet")
-- [ ] Codex PermissionRequest hook (codex_waiting.py, written into K's hooks.json by "faces codex on" on 2026-12-10): after K trusts it in /hooks, check that a note appears in <data>/kaiti/waiting/ at Kaiti's next approval prompt, then drop the "not yet seen" line from the README's Limits
+- [ ] Codex hook with a request that reaches the user (the automatic reviewer declines or is off): check that the circle shows from the note and ends at the answer, then shorten the README's Limits entry
 - [ ] "faces claude on": the same one-command setup for Claude Code (status line, Stop hook, instruction text)
 - [ ] click-to-terminal for iTerm
 - [ ] a test of the window's roster against sample CLI files, since those files are undocumented and may change
 - [ ] a Stop hook for Antigravity documented in the README, once its hook format is confirmed
+- [x] Codex PermissionRequest hook trusted by K (2026-12-11) and seen to fire on Kaiti's live session (2026-12-12); with the automatic reviewer on, the circle waits 20 s
 - [x] a Codex session in a turn it continued by itself (no new prompt) is shown as working: turn state read from the session log (2026-12-11)
 - [x] soft red pulsing circle on a session that waits for the user: Claude Code from the session record's "waiting" status, Codex inferred from the session log (window/codex.js); listed first and counted in red (2026-12-10)
 - [x] README pictures and "Where it runs"; About page in the window and readings section in the README, with the KT sources (2026-12-10)

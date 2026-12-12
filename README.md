@@ -286,6 +286,11 @@ Electron binary to use instead of `window/node_modules`.
   other 26 waited more than 12 s. Inferred, a request approved by a rule whose command
   then runs longer than eight seconds shows the circle until the call returns (about 30 s
   at most), and prompts of other kinds (a patch outside the workspace) are missed.
+  When Codex's automatic reviewer is on (`approvals_reviewer = "auto_review"` in Codex's
+  `config.toml`), Codex runs the hook and logs the call before the reviewer has answered,
+  and the reviewer approves most requests itself (in 3 to 11 s in the six seen). The window
+  then waits 20 seconds, with or without the hook, before it circles the session, so that
+  only a request left to you is shown.
   Antigravity sessions are not detected.
 - **The session you last spoke to** comes from the prompt histories the CLIs keep.
 
@@ -350,10 +355,12 @@ node window/test.js                    # looks, designs, settings
   for the experimental custom status line (`codex_statusline.py`), written against the
   template that ships with Codex and seen working in Codex 0.175. The feature is
   experimental and may change.
-- The red circle for Codex with the hook follows Codex's documented hook input; it has not
-  yet been seen on a live approval prompt. The inference from the session log has (Codex
-  0.175), and so has "working" read from the log (Codex 0.177). The log's format is not
-  documented and may change.
+- For Codex, the hook has been seen to fire on a live session with the automatic reviewer
+  on (Codex 0.177): its note was written 0.05 s after the request was logged, and the
+  reviewer approved the request 3 s later. A request that reached the user has not yet been
+  seen with the hook; the inference from the session log has (Codex 0.175), and so has
+  "working" read from the log (Codex 0.177). The log's format is not documented and may
+  change.
 
 ## License
 
