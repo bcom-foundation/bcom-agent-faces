@@ -37,7 +37,7 @@ app.whenReady().then(() => {
   const area = screen.getPrimaryDisplay().workArea;
   let pos = null;
   try { pos = JSON.parse(fs.readFileSync(POS, 'utf8')); } catch (e) {}
-  const w = 240, h = 200;
+  const w = 240, h = 213;
   const right = pos ? pos.right : area.x + area.width - 18;
   const top = pos ? pos.top : area.y + 18;
   win = new BrowserWindow({

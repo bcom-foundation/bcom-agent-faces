@@ -8,7 +8,12 @@
   body { font:12px/1.3 Lato, -apple-system, "Helvetica Neue", sans-serif; color:#d3dbea; }
   #panel { position:fixed; inset:0; background:rgba(14,21,38,.93); border:1px solid #2a3760;
            border-radius:14px; -webkit-app-region:drag; display:flex; flex-direction:column; }
-  #big { height:200px; flex:none; padding:7px 8px 0; text-align:center; box-sizing:border-box; --c:#af87ff; }
+  /* The top row is kept free of faces: it is where a window is taken to drag it. A short
+     bar marks it when the pointer is over the window. */
+  #big { height:213px; flex:none; padding:20px 8px 0; text-align:center; box-sizing:border-box; --c:#af87ff; }
+  #grip { position:absolute; top:7px; left:50%; width:34px; height:4px; margin-left:-17px; border-radius:2px;
+          background:#4a5788; opacity:0; transition:opacity .15s; pointer-events:none; }
+  body:hover #grip { opacity:1; }
   #big .face { width:104px; margin:0 auto; -webkit-app-region:no-drag; cursor:pointer; position:relative; }
   #big .face svg { width:104px; height:104px; display:block; }
   .who { font-weight:700; font-size:12.5px; margin-top:2px; }
@@ -63,9 +68,9 @@
   .fold { width:38px; height:38px; border-radius:12px; cursor:pointer; box-sizing:border-box; border:1px dashed #3a4672;
           color:#8e9bb8; font-size:11px; line-height:1.15; display:flex; flex-direction:column; align-items:center; justify-content:center; }
   .fold b { font-size:12px; color:#aeb9d2; }
-  #x { position:fixed; top:4px; right:7px; width:16px; height:16px; line-height:15px; text-align:center; border-radius:50%;
+  #x { position:fixed; top:2px; right:7px; width:16px; height:16px; line-height:15px; text-align:center; border-radius:50%;
        color:#8e9bb8; background:#243158; font-size:12px; cursor:pointer; opacity:0; transition:opacity .15s; -webkit-app-region:no-drag; }
-  #i { position:fixed; top:4px; right:28px; width:16px; height:16px; line-height:16px; text-align:center; border-radius:50%;
+  #i { position:fixed; top:2px; right:28px; width:16px; height:16px; line-height:16px; text-align:center; border-radius:50%;
        color:#8e9bb8; background:#243158; font-size:11px; font-weight:700; cursor:pointer; opacity:0; transition:opacity .15s; -webkit-app-region:no-drag; }
   body:hover #x, body:hover #i { opacity:1; }
   #x:hover, #i:hover { color:#eef1f8; }
@@ -73,6 +78,7 @@
 </head>
 <body>
 <div id="panel">
+  <div id="grip"></div>
   <div id="big"><div class="face"></div><div class="who"></div><div class="ses"></div><div class="tag"></div><div class="num"></div><div class="age"></div></div>
   <div id="count"></div>
   <div id="scroll"><div id="grid"></div></div>
@@ -104,7 +110,7 @@ const LONG_TURN_S = 7 * 86400;   // a Codex session still in a turn is listed th
 const MAX_SESSIONS = 400;        // beyond this the oldest are left out, and the count says so
 const REFRESH_MS = 2000;         // how often the sessions and readings are read again
 const MAX_ROWS = 6;              // rows of small faces shown before the grid scrolls
-const WIDTH = 240, BIG_H = 200, ROW_H = 45;
+const WIDTH = 240, BIG_H = 213, ROW_H = 45;
 const NEUTRAL = { v: 0.2, a: 0.3, p: 0.3 };
 const DOTS = '<span class="dots"><i></i><i></i><i></i></span>';
 
