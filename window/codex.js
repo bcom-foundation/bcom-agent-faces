@@ -31,7 +31,7 @@ const MARKER_S = 24 * 3600;      // a hook's note older than this is ignored
 const NO_LOG_S = 15 * 60;        // and one whose session log cannot be read counts this long
 const REVIEW_WAIT_S = 20;        // with Codex's automatic reviewer on, a request counts once it is this old
 const QUIET_S = 10 * 60;         // an open turn whose log has been silent this long is not shown as working
-const LONG_TAIL_BYTES = 8 * 1024 * 1024;   // read once when the usual tail holds no start or end of a turn
+const LONG_TAIL_BYTES = 8 * 1024 * 1024;   // read when the usual tail holds no start or end of a turn, or no tool result
 
 // The end of a log: { resolved, request, turn }. "resolved" is the time (s) of the last tool
 // result or turn event, 0 if the text holds none; "request" is { since } for the latest
@@ -147,7 +147,16 @@ function look(dir, id, now, noteFile) {
   if (!c || c.file !== file || c.mtime !== st.mtimeMs || c.size !== st.size) {
     let end = { resolved: 0, request: null, turn: '' };
     try {
-      end = scan(readTail(file, st.size, TAIL_BYTES));
+      // One record can be longer than the tail (a tool result that carries a picture runs to
+      // a megabyte), and a tail cut inside it holds no result at all: a longer one is read
+      // until a result or a turn event is in it.
+      let bytes = TAIL_BYTES;
+      for (;;) {
+        end = scan(readTail(file, st.size, bytes));
+        if (end.resolved || bytes >= st.size || bytes >= LONG_TAIL_BYTES) break;
+        bytes *= 4;
+      }
+      end.blind = !end.resolved && bytes < st.size;      // nothing found, and not for want of anything to find
       // A long turn's start lies before the tail. What was read last time still holds if the
       // tail covers everything written since; otherwise a longer tail is read, and a log
       // with that much after its last turn event is inside a turn.
@@ -161,7 +170,9 @@ function look(dir, id, now, noteFile) {
   }
   const end = c.end, written = st.mtimeMs / 1000, running = end.turn === 'open';
   const review = autoReview(dir), noteWait = review ? REVIEW_WAIT_S : 0, logWait = review ? REVIEW_WAIT_S : WAIT_S;
-  const ask = (m && end.resolved < m.ts && now - m.ts >= noteWait) || (end.request && now - end.request.since >= logWait) ? 'approval request' : '';
+  // The hook's note stands until the log shows a result or a turn event after it. A log
+  // whose end could not be read ("blind") says nothing either way, and then the note does not count.
+  const ask = (m && !end.blind && end.resolved < m.ts && now - m.ts >= noteWait) || (end.request && now - end.request.since >= logWait) ? 'approval request' : '';
   // After a turn Codex still writes settings events to the log, so the time of an idle
   // session is that of its last turn event, not of the file.
   return { known: true, ask, working: running && !ask && now - written < QUIET_S, running, at: running ? written : end.resolved };

@@ -166,6 +166,15 @@ for (const design of Object.values(designs)) {
   assert.strictEqual(codex.asking(dir, id2, t0 + 6099 + codex.WAIT_S, undefined), '');
   fs.rmSync(path.join(dir, 'config.toml'));
   assert.strictEqual(codex.asking(dir, id2, t0 + 6101, noteFile), 'approval request', 'without the reviewer the note counts at once');
+  // A result that carries a picture is longer than the tail that is read first: the note is
+  // still seen to be answered. (Read as unanswered, it circled a working session in red.)
+  const big = (s, n) => row(s, 'response_item', { type: 'custom_tool_call_output', call_id: 'd', output: 'x'.repeat(n) });
+  fs.appendFileSync(file2, log(big(6110, 700000), noise(6111))); written(6111);
+  assert.deepStrictEqual([codex.asking(dir, id2, t0 + 6200, noteFile), codex.look(dir, id2, t0 + 6112, noteFile).working], ['', true]);
+  // And a log whose end cannot be read that far back says nothing: the note does not count.
+  fs.writeFileSync(noteFile, JSON.stringify({ ts: t0 + 6300, transcript: file2 }));
+  fs.appendFileSync(file2, log(big(6310, 9000000), noise(6311))); written(6311);
+  assert.strictEqual(codex.asking(dir, id2, t0 + 6400, noteFile), '');
   fs.rmSync(dir, { recursive: true });
 }
 
