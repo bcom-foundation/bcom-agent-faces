@@ -50,11 +50,21 @@ end tell`;
 const titleName = t => t.replace(/^[^A-Za-z0-9~\/]+/, '').split(' | ')[0].trim();
 const lastFocused = {};
 
-async function focusGhostty(name) {
+// The terminals of a listing ("id<tab>title" lines) whose title carries one of the names:
+// those of the first name that has any, as { name, ids }.
+function titled(listing, names) {
+  const rows = listing.split('\n').map(l => l.split('\t')).filter(p => p.length >= 2 && /^[0-9A-F-]{36}$/i.test(p[0]));
+  for (const name of names) {
+    const ids = rows.filter(p => titleName(p.slice(1).join('\t')) === name).map(p => p[0]);
+    if (name && ids.length) return { name, ids };
+  }
+  return { name: names[0] || '', ids: [] };
+}
+
+async function focusGhostty(names) {
   const out = await osa(GHOSTTY_LIST);
   if (out === null) return { ok: false, why: 'Ghostty did not answer' };
-  const ids = out.split('\n').map(l => l.split('\t'))
-    .filter(p => p.length >= 2 && titleName(p[1]) === name && /^[0-9A-F-]{36}$/i.test(p[0])).map(p => p[0]);
+  const { name, ids } = titled(out, names);
   if (!ids.length) return { ok: false, why: 'no Ghostty terminal titled ' + name };
   // Two terminals with the same name are visited in turn on repeated clicks.
   const id = ids[(ids.indexOf(lastFocused[name]) + 1) % ids.length];
@@ -86,19 +96,19 @@ end tell`);
   return { ok: true, app: 'Terminal' };
 }
 
-// session: { name, pid?, tty? }
+// session: { name, also?, pid?, tty? }. "also" holds other names the session goes by.
 async function focusTerminal(session) {
-  const name = String(session.name || '');
+  const names = [session.name].concat(session.also || []).map(n => String(n || '')).filter(Boolean);
   let tty = session.pid ? await ttyOf(session.pid) : '';
   if (!tty) tty = String(session.tty || '').replace(/^\/dev\//, '');
   const pid = session.pid || (tty ? await anyPidOn(tty) : '');
   const host = pid ? await hostOf(pid) : '';
   if (host === 'terminal') return focusTerminalApp(tty);
-  if (host === 'ghostty') return focusGhostty(name);
+  if (host === 'ghostty') return focusGhostty(names);
   // Host unknown (a session whose process and tty are not on record): Ghostty can
   // still be searched by title when it is running.
-  if (/\/ghostty$/im.test((await run('/bin/ps', ['-axo', 'comm='])) || '')) return focusGhostty(name);
+  if (/\/ghostty$/im.test((await run('/bin/ps', ['-axo', 'comm='])) || '')) return focusGhostty(names);
   return { ok: false, why: 'terminal program not recognized' };
 }
 
-module.exports = { focusTerminal, hostOf, ttyOf };
+module.exports = { focusTerminal, hostOf, ttyOf, titled, titleName };

@@ -168,4 +168,25 @@ function look(dir, id, now, noteFile) {
 }
 const asking = (dir, id, now, noteFile) => look(dir, id, now, noteFile).ask;
 
-module.exports = { scan, pendingRequest, rolloutPath, userThread, look, asking, WAIT_S, REVIEW_WAIT_S, QUIET_S };
+// The name a session has now: Codex appends { id, thread_name } to <dir>/session_index.jsonl
+// at every renaming, by the user or by the agent, and puts that name in the terminal's title.
+// The last entry of a session is its name; '' when it has none. Read again when the file changes.
+const index = {};
+function threadName(dir, id) {
+  const file = path.join(dir, 'session_index.jsonl');
+  let st;
+  try { st = fs.statSync(file); } catch (e) { return ''; }
+  let c = index[file];
+  if (!c || c.mtime !== st.mtimeMs || c.size !== st.size) {
+    c = index[file] = { mtime: st.mtimeMs, size: st.size, names: new Map() };
+    let text = '';
+    try { text = fs.readFileSync(file, 'utf8'); } catch (e) {}
+    for (const line of text.split('\n')) {
+      if (!line) continue;
+      try { const j = JSON.parse(line); if (j.id && typeof j.thread_name === 'string') c.names.set(j.id, j.thread_name.trim()); } catch (e) {}
+    }
+  }
+  return c.names.get(id) || '';
+}
+
+module.exports = { scan, pendingRequest, rolloutPath, userThread, threadName, look, asking, WAIT_S, REVIEW_WAIT_S, QUIET_S };

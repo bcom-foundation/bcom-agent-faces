@@ -265,8 +265,8 @@ have named them; `agents` gives each a display name, a color and a base look (`b
 or `any`). An agent that is not listed gets a color from its name. `claudeDirs` lists your
 Claude Code configuration folders when you use more than one login, and `codexDir` names
 Codex's folder if it is not `~/.codex`. `names` is a folder of
-`<session id>.json` files with a `"name"`, if you keep one; Claude Code's own session names
-are used without it. `animationHz` is how many times a second the working look moves (1 to
+`<session id>.json` files with a `"name"`, if you keep one; the names Claude Code and Codex
+give their own sessions are used without it, and come first. `animationHz` is how many times a second the working look moves (1 to
 20; see Cost). `statusClick: false` leaves the status-line face unlinked. `electron` names an
 Electron binary to use instead of `window/node_modules`.
 
@@ -317,12 +317,17 @@ update. `window/index.html` holds every such read in `roster()` and `lastPrompts
 
 A click finds the terminal through the process tree: Ghostty (1.3 or later) by the terminal's
 title, which carries the session name; Terminal by its tty. Other terminal programs are not
-supported.
+supported. The name of a Codex session is the last one in Codex's index of sessions
+(`session_index.jsonl`), which follows a renaming as the title does; an Antigravity session,
+which sets no title, is looked for under its command, `agy`. When no terminal is found, the
+line under the large face says so for a few seconds.
 
 ## Many sessions
 
 Sessions that are awake are always shown; those idle for more than two hours fold into one
-tile ("+13 asleep") that unfolds on a click, and the grid scrolls beyond six rows. Looks are
+tile ("+13 asleep") that follows the faces that are awake. A click on the tile shows the
+sleepers after it, and a second click in the same place ("−13 asleep") folds them away
+again; the grid scrolls beyond six rows. Looks are
 drawn from the session id and redrawn until they differ in hair style or color from every
 listed session; a base has 35 such pairs (70 for `any`), so past that number two sessions may
 share hair and differ only in glasses, beard or earrings.

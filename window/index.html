@@ -30,6 +30,9 @@
   .mini, .fold { -webkit-app-region:no-drag; }
   .mini { width:38px; height:38px; border-radius:12px; cursor:pointer; box-sizing:border-box; padding:2px; position:relative; --c:#af87ff; }
   .mini svg { width:34px; height:34px; display:block; }
+  /* A face is redrawn in place (a blink, a new reading): the press and the release of a click must
+     land on the element that stays, or a redraw between the two loses the click. */
+  .mini svg, #big .face svg { pointer-events:none; }
   .mini.asleep { opacity:.42; }
   .mini.fresh { box-shadow:0 0 0 1.5px rgba(211,219,234,.38); }
   .mini.sel { background:#243158; }
@@ -71,6 +74,7 @@
   .fold { width:38px; height:38px; border-radius:12px; cursor:pointer; box-sizing:border-box; border:1px dashed #3a4672;
           color:#8e9bb8; font-size:11px; line-height:1.15; display:flex; flex-direction:column; align-items:center; justify-content:center; }
   .fold b { font-size:12px; color:#aeb9d2; }
+  .fold.open { border-style:solid; background:#243158; }
   #x { position:fixed; top:2px; right:7px; width:16px; height:16px; line-height:15px; text-align:center; border-radius:50%;
        color:#8e9bb8; background:#243158; font-size:12px; cursor:pointer; opacity:0; transition:opacity .15s; -webkit-app-region:no-drag; }
   #i { position:fixed; top:2px; right:28px; width:16px; height:16px; line-height:16px; text-align:center; border-radius:50%;
@@ -257,7 +261,11 @@ function roster() {
     // A Codex session's log says whether it is in a turn and whether it waits for an approval (codex.js).
     // Without such a log, work is inferred: the session has reported before, and a prompt is newer than its last reading.
     const c = agent === cfg.codexAgent ? codexState(session, now) : { known: false, ask: '', at: 0 };
-    out.push({ agent, session, ask: c.ask, name: storedName(agent, session) || path.basename((r.last && r.last.cwd) || p.dir || '') || session.slice(0, 8),
+    // Codex's own name for the session comes first: it is the one in the terminal's title, by which a click finds the terminal.
+    const own = agent === cfg.codexAgent ? codex.threadName(cfg.codexDir, session) : '', given = storedName(agent, session);
+    out.push({ agent, session, ask: c.ask, name: own || given || path.basename((r.last && r.last.cwd) || p.dir || '') || session.slice(0, 8),
+               // Other titles its terminal may carry: the name the session was given elsewhere, and for Antigravity, which sets no title, its command.
+               also: agent === cfg.antigravityAgent ? ['agy'] : own && given && given !== own ? [given] : [],
                busy: c.known ? c.working : read > 0 && p.ts > read && now - p.ts < BUSY_CAP_S,
                quiet: !!c.running && !c.working && !c.ask,       // in a turn, but its log has been silent
                statusAt: Math.max(read, c.at), last: r.last, prev: r.prev });
@@ -370,12 +378,15 @@ function refresh() {
   // Sleeping sessions fold into one tile, so the grid stays short however many there are.
   const awake = list.filter(s => s.state !== 'asleep'), asleep = list.filter(s => s.state === 'asleep');
   const fold = asleep.length > 0 && !(asleep.length <= 2 && awake.length + asleep.length <= 10);
-  const minis = fold && !unfolded ? awake : list;
-  const tile = !fold ? '' : unfolded ? '<div class="fold" data-fold="1"><b>−</b>fold</div>' : `<div class="fold" data-fold="1"><b>+${asleep.length}</b>asleep</div>`;
+  // The tile follows the faces that are awake, and stays there when the sleepers are shown
+  // after it: a second click in the same place folds them away again.
+  const shown = fold && unfolded ? asleep : [], minis = fold ? awake.concat(shown) : list;
+  const tile = !fold ? '' : `<div class="fold${unfolded ? ' open' : ''}" data-fold="1" title="${unfolded ? 'Hide' : 'Show'} the sleeping sessions"><b>${unfolded ? '−' : '+'}${asleep.length}</b>asleep</div>`;
   const keys = minis.map(s => s.key).join('|') + '#' + tile;
+  const mini = s => `<div class="mini" data-k="${esc(s.key)}" style="--c:${agentDef(s.agent).color}"><div class="f"></div>${DOTS}</div>`;
   if (keys !== gridKeys) {
     gridKeys = keys;
-    grid.innerHTML = minis.map(s => `<div class="mini" data-k="${esc(s.key)}" style="--c:${agentDef(s.agent).color}"><div class="f"></div>${DOTS}</div>`).join('') + tile;
+    grid.innerHTML = (fold ? awake.map(mini).join('') + tile + shown.map(mini).join('') : list.map(mini).join(''));
     for (const s of minis) anim[s.key].drawn = null;
     resize(Math.ceil((minis.length + (tile ? 1 : 0)) / 5));
   }
@@ -473,7 +484,7 @@ async function openTerminal(key) {
   const s = list.find(x => x.key === key);
   if (!s) return;
   note = { key, text: 'opening terminal…' }; showBig();
-  const r = await ipcRenderer.invoke('focus', { name: s.name, pid: s.pid, tty: s.last && s.last.tty });
+  const r = await ipcRenderer.invoke('focus', { name: s.name, also: s.also, pid: s.pid, tty: s.last && s.last.tty });
   note = r.ok ? null : { key, text: r.why };
   showBig();
   if (!r.ok) setTimeout(() => { if (note && note.key === key) { note = null; showBig(); } }, 5000);
@@ -486,7 +497,7 @@ const safely = f => { try { f(); } catch (e) { console.error(e); } };
 let drag = null, dragEnded = 0;
 grid.addEventListener('pointerdown', e => {
   const m = e.target.closest('.mini');
-  if (m && e.button === 0) drag = { el: m, key: m.dataset.k, x: e.clientX, y: e.clientY, on: false, over: null };
+  if (m && e.button === 0) drag = { el: m, key: m.dataset.k, x: e.clientX, y: e.clientY, on: false, over: null, box: m.getBoundingClientRect() };
 });
 window.addEventListener('pointermove', e => {
   if (!drag) return;
@@ -503,19 +514,22 @@ window.addEventListener('pointermove', e => {
     drag.over = over;
   }
 });
-function endDrag(dropped) {
+function endDrag(e) {
   const d = drag;
   drag = null;
   if (!d || !d.on) return;
   d.el.classList.remove('held'); d.el.style.transform = '';
   if (d.over) d.over.classList.remove('drop');
   dragEnded = Date.now();
-  if (dropped && d.over) setManual(order.move(list.map(s => s.key), d.key, d.over.dataset.k));
+  if (e && d.over) setManual(order.move(list.map(s => s.key), d.key, d.over.dataset.k));
   gridKeys = '';
   safely(refresh);
+  // Released on the face it was pressed on: a click whose pointer moved, not a move of the face.
+  const b = d.box;
+  if (e && !d.over && e.clientX >= b.left && e.clientX <= b.right && e.clientY >= b.top && e.clientY <= b.bottom) openTerminal(d.key);
 }
-window.addEventListener('pointerup', () => endDrag(true));
-window.addEventListener('pointercancel', () => endDrag(false));
+window.addEventListener('pointerup', e => endDrag(e));
+window.addEventListener('pointercancel', () => endDrag(null));
 ipcRenderer.on('arrange-auto', () => { setManual([]); safely(refresh); });
 
 grid.addEventListener('mouseover', e => { const m = e.target.closest('.mini'); if (m && !(drag && drag.on)) { hover = m.dataset.k; safely(showBig); } });

@@ -150,6 +150,11 @@ for (const design of Object.values(designs)) {
   assert.strictEqual(codex.userThread(dir, id3), false);
   assert.strictEqual(codex.userThread(dir, id2), true);
   assert.strictEqual(codex.userThread(dir, '01a23709-ea74-7751-9581-000000000002'), false, 'no log');
+  // A session's name is the last one Codex wrote for it in its index of sessions.
+  assert.strictEqual(codex.threadName(dir, id2), '', 'no index');
+  fs.writeFileSync(path.join(dir, 'session_index.jsonl'), [{ id: id2, thread_name: 'first-name' }, { id: id3, thread_name: 'Guardian review' }, { id: id2, thread_name: 'renamed ' }]
+    .map(j => JSON.stringify(j)).join('\n') + '\nnot json\n');
+  assert.deepStrictEqual([codex.threadName(dir, id2), codex.threadName(dir, id3), codex.threadName(dir, 'none')], ['renamed', 'Guardian review', '']);
   // With Codex's automatic reviewer on, a request counts only once the reviewer has had its time.
   fs.writeFileSync(path.join(dir, 'config.toml'), 'model = "x"\napprovals_reviewer = "auto_review"\n');
   fs.writeFileSync(noteFile, JSON.stringify({ ts: t0 + 6099, transcript: file2 }));
@@ -180,6 +185,20 @@ for (const design of Object.values(designs)) {
   assert.deepStrictEqual([...open.take(lsof).codex], [a, b]);
   assert.deepStrictEqual([...open.take('p1\nccodex\nn/dev/null').codex], [], 'seen before: now none is open');
   assert.deepStrictEqual([...open.take('').codex], []);
+}
+
+// The terminal of a session is found by its title (focus.js): the session's name, after any
+// mark the CLI puts before it and before " | folder"; a session's other names are tried next.
+{
+  const { titled, titleName } = require('./focus');
+  const A = 'BEA1487E-E178-40E5-91D6-4EDAC8E19912', B = '84319CA4-1701-4E51-B945-2420FF8572FE', C = '160A066E-D808-48D4-B16C-4A08BDADEEAB';
+  const listing = [A + '\t✳ klaus-one', B + '\tkaiti-two | Claude', C + '\t⠼ kaiti-two | Claude', 'not-an-id\tklaus-one', ''].join('\n');
+  assert.deepStrictEqual([titleName('✳ klaus-one'), titleName('⠼ kaiti-two | Claude')], ['klaus-one', 'kaiti-two']);
+  assert.deepStrictEqual(titled(listing, ['klaus-one']), { name: 'klaus-one', ids: [A] });
+  assert.deepStrictEqual(titled(listing, ['kaiti-two']), { name: 'kaiti-two', ids: [B, C] }, 'two terminals of one name');
+  assert.deepStrictEqual(titled(listing, ['kaiti-new', 'kaiti-two']), { name: 'kaiti-two', ids: [B, C] }, 'the other name of the session');
+  assert.deepStrictEqual(titled(listing, ['kaiti-new', 'kaiti-old']), { name: 'kaiti-new', ids: [] });
+  assert.deepStrictEqual(titled(listing, []), { name: '', ids: [] });
 }
 
 // The user's own arrangement of the small faces (order.js).

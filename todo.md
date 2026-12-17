@@ -8,6 +8,7 @@
 - [ ] click-to-terminal for iTerm
 - [ ] a test of the window's roster against sample CLI files, since those files are undocumented and may change
 - [ ] a Stop hook for Antigravity documented in the README, once its hook format is confirmed
+- [x] click on a face: a Codex session is named from Codex's own index, so a renamed session is found by its terminal title (the two working Kaiti sessions were not); Antigravity looked for as `agy`; a press that moves within the face, or a redraw during the click, no longer loses it; the asleep tile stays after the awake faces and folds them again on a second click (2026-12-17; K to confirm on the real window)
 - [x] menu button (⋯) in the window's top row and right-click menu, since the menu-bar icon can sit behind the notch (2026-12-12; K to confirm that the menu opens)
 - [x] faces only for open sessions of Codex and Antigravity, read from the files they hold open (window/open.js); small faces rearranged by dragging, order kept (window/order.js) (2026-12-12)
 - [x] window dragged by a free top row with a grip, and by the space around the small faces (only the faces are click targets); a window that grows past the bottom of the screen moves up (2026-12-12)
