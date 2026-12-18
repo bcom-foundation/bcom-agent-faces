@@ -322,8 +322,8 @@ supported. The name of a Codex session is the last one in Codex's index of sessi
 which sets no title, is looked for under its command, `agy`. When no terminal is found, the
 line under the large face says so for a few seconds. Every press on a face, the request it
 made and its result are also written to `clicks.log` in the window's data folder
-(`~/Library/Application Support/Electron/` with the Electron of the install steps), which is
-where to look when a click brings no terminal.
+(`~/Library/Application Support/Session faces/`), which is where to look when a click brings
+no terminal.
 
 ## Many sessions
 
