@@ -320,7 +320,10 @@ title, which carries the session name; Terminal by its tty. Other terminal progr
 supported. The name of a Codex session is the last one in Codex's index of sessions
 (`session_index.jsonl`), which follows a renaming as the title does; an Antigravity session,
 which sets no title, is looked for under its command, `agy`. When no terminal is found, the
-line under the large face says so for a few seconds.
+line under the large face says so for a few seconds. Every press on a face, the request it
+made and its result are also written to `clicks.log` in the window's data folder
+(`~/Library/Application Support/Electron/` with the Electron of the install steps), which is
+where to look when a click brings no terminal.
 
 ## Many sessions
 

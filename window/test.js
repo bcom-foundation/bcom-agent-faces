@@ -199,7 +199,7 @@ for (const design of Object.values(designs)) {
 // The terminal of a session is found by its title (focus.js): the session's name, after any
 // mark the CLI puts before it and before " | folder"; a session's other names are tried next.
 {
-  const { titled, titleName } = require('./focus');
+  const { titled, titleName, listing: asLines } = require('./focus');
   const A = 'BEA1487E-E178-40E5-91D6-4EDAC8E19912', B = '84319CA4-1701-4E51-B945-2420FF8572FE', C = '160A066E-D808-48D4-B16C-4A08BDADEEAB';
   const listing = [A + '\t✳ klaus-one', B + '\tkaiti-two | Claude', C + '\t⠼ kaiti-two | Claude', 'not-an-id\tklaus-one', ''].join('\n');
   assert.deepStrictEqual([titleName('✳ klaus-one'), titleName('⠼ kaiti-two | Claude')], ['klaus-one', 'kaiti-two']);
@@ -208,6 +208,11 @@ for (const design of Object.values(designs)) {
   assert.deepStrictEqual(titled(listing, ['kaiti-new', 'kaiti-two']), { name: 'kaiti-two', ids: [B, C] }, 'the other name of the session');
   assert.deepStrictEqual(titled(listing, ['kaiti-new', 'kaiti-old']), { name: 'kaiti-new', ids: [] });
   assert.deepStrictEqual(titled(listing, []), { name: '', ids: [] });
+  // Ghostty's answer (the ids, "--", the titles) as "id<tab>title" lines; a title may hold a comma.
+  assert.strictEqual(asLines([A, B, '--', '✳ klaus-one', 'a, b | Claude', ''].join('\n')), A + '\t✳ klaus-one\n' + B + '\ta, b | Claude');
+  assert.strictEqual(asLines(A + '\n--\n\n'), A + '\t', 'one terminal with an empty title (osascript ends its answer with a line feed)');
+  assert.strictEqual(asLines([A, B, '--', 'only one'].join('\n')), '', 'counts differ: no listing');
+  assert.strictEqual(asLines('no separator'), '');
 }
 
 // The user's own arrangement of the small faces (order.js).

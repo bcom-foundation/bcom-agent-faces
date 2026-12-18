@@ -482,7 +482,7 @@ function blinkLoop() {
 // or large, brings that session's terminal to the front.
 async function openTerminal(key) {
   const s = list.find(x => x.key === key);
-  if (!s) return;
+  if (!s) return ipcRenderer.send('trace', 'click on ' + key + ': no such session listed');
   note = { key, text: 'opening terminal…' }; showBig();
   const r = await ipcRenderer.invoke('focus', { name: s.name, also: s.also, pid: s.pid, tty: s.last && s.last.tty });
   note = r.ok ? null : { key, text: r.why };
@@ -497,6 +497,7 @@ const safely = f => { try { f(); } catch (e) { console.error(e); } };
 let drag = null, dragEnded = 0;
 grid.addEventListener('pointerdown', e => {
   const m = e.target.closest('.mini');
+  if (m) ipcRenderer.send('trace', 'press on small face ' + m.dataset.k + ' button ' + e.button);
   if (m && e.button === 0) drag = { el: m, key: m.dataset.k, x: e.clientX, y: e.clientY, on: false, over: null, box: m.getBoundingClientRect() };
 });
 window.addEventListener('pointermove', e => {
@@ -540,6 +541,7 @@ grid.addEventListener('click', e => {
   const m = e.target.closest('.mini');
   if (m) openTerminal(m.dataset.k);
 });
+big.querySelector('.face').addEventListener('pointerdown', e => ipcRenderer.send('trace', 'press on large face ' + shownKey() + ' button ' + e.button));
 big.querySelector('.face').addEventListener('click', () => openTerminal(shownKey()));
 document.getElementById('x').addEventListener('click', () => ipcRenderer.send('quit'));
 document.getElementById('i').addEventListener('click', () => ipcRenderer.send('about'));

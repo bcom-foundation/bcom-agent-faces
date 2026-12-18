@@ -40,13 +40,24 @@ async function anyPidOn(tty) {
   return out.trim().split(/\s+/)[0] || '';
 }
 
+// The ids and the titles of all terminals, each asked for in one request (asking terminal
+// by terminal took 0.8 s for 35 of them, this takes 0.2 s). Printed as the ids, a line
+// "--", and the titles, one per line.
 const GHOSTTY_LIST = `tell application "Ghostty"
-set out to ""
-repeat with t in terminals
-set out to out & (id of t) & "\\t" & (name of t) & linefeed
-end repeat
-return out
-end tell`;
+set a to id of terminals
+set b to name of terminals
+end tell
+set AppleScript's text item delimiters to linefeed
+return (a as text) & linefeed & "--" & linefeed & (b as text)`;
+// That answer as "id<tab>title" lines.
+function listing(out) {
+  const lines = out.replace(/\n$/, '').split('\n'), cut = lines.indexOf('--');
+  if (cut < 0) return '';
+  const ids = lines.slice(0, cut), names = lines.slice(cut + 1);
+  return ids.length === names.length ? ids.map((id, i) => id + '\t' + names[i]).join('\n') : '';
+}
+// What is in front after a click, for the record of clicks (main.js).
+const inFront = async () => ((await osa(`tell application "Ghostty" to return (name of front window) & " | Ghostty in front: " & frontmost`)) || 'Ghostty did not answer').trim();
 const titleName = t => t.replace(/^[^A-Za-z0-9~\/]+/, '').split(' | ')[0].trim();
 const lastFocused = {};
 
@@ -64,7 +75,7 @@ function titled(listing, names) {
 async function focusGhostty(names) {
   const out = await osa(GHOSTTY_LIST);
   if (out === null) return { ok: false, why: 'Ghostty did not answer' };
-  const { name, ids } = titled(out, names);
+  const { name, ids } = titled(listing(out), names);
   if (!ids.length) return { ok: false, why: 'no Ghostty terminal titled ' + name };
   // Two terminals with the same name are visited in turn on repeated clicks.
   const id = ids[(ids.indexOf(lastFocused[name]) + 1) % ids.length];
@@ -111,4 +122,4 @@ async function focusTerminal(session) {
   return { ok: false, why: 'terminal program not recognized' };
 }
 
-module.exports = { focusTerminal, hostOf, ttyOf, titled, titleName };
+module.exports = { focusTerminal, hostOf, ttyOf, titled, titleName, listing, inFront };

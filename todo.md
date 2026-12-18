@@ -1,5 +1,6 @@
 # TODO — bcom-agent-faces
 
+- [ ] click on a face brings no terminal on K's window (18 Dec), though the same routine does from a test window: read clicks.log in the window's data folder after K's next click (press recorded? request? result? what was in front after)
 - [ ] check that the window shows above a full-screen app (panel type set, not verified)
 - [ ] check on a Codex session that the log record carries a tty (written by log_valence.py from the Codex hook; tested under Claude Code only)
 - [ ] look at the Codex status line on a session that has replied, once the feature is on for the shared server (seen in an isolated new session only, which shows "no reading yet")
@@ -8,6 +9,7 @@
 - [ ] click-to-terminal for iTerm
 - [ ] a test of the window's roster against sample CLI files, since those files are undocumented and may change
 - [ ] a Stop hook for Antigravity documented in the README, once its hook format is confirmed
+- [x] record of clicks (clicks.log); Ghostty's terminals listed in two requests, 0.2 s instead of 0.8 s for 35 terminals (2026-12-18)
 - [x] false red circle on a working Codex session: a tool result with a picture is longer than the 512 KB tail, so the hook's note read as unanswered until the next result (kaiti-gaia-main, seven times in 36 min on 2026-12-17); a longer tail is now read, and replays of the five sessions with a note show none (2026-12-17)
 - [x] click on a face: a Codex session is named from Codex's own index, so a renamed session is found by its terminal title (the two working Kaiti sessions were not); Antigravity looked for as `agy`; a press that moves within the face, or a redraw during the click, no longer loses it; the asleep tile stays after the awake faces and folds them again on a second click (2026-12-17; K to confirm on the real window)
 - [x] menu button (⋯) in the window's top row and right-click menu, since the menu-bar icon can sit behind the notch (2026-12-12; K to confirm that the menu opens)

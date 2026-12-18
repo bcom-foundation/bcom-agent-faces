@@ -5,7 +5,7 @@ const { app, BrowserWindow, ipcMain, screen, Tray, Menu, globalShortcut, shell }
 const { execFile } = require('child_process');
 const fs = require('fs');
 const path = require('path');
-const { focusTerminal } = require('./focus');
+const { focusTerminal, inFront } = require('./focus');
 const cfg = require('./config').load();
 
 const POS = path.join(app.getPath('userData'), 'position.json');
@@ -74,7 +74,23 @@ app.whenReady().then(() => {
   ipcMain.on('quit', () => app.quit());
   ipcMain.on('about', openAbout);
   ipcMain.on('userData', e => { e.returnValue = app.getPath('userData'); });
-  ipcMain.handle('focus', (_e, session) => focusTerminal(session || {}));
+  // A record of the clicks on faces and what became of them (clicks.log beside
+  // position.json; the previous 64 KB are kept as clicks.log.1), for when a click
+  // brings no terminal: the press, the request, its result, and what was in front after it.
+  const LOG = path.join(app.getPath('userData'), 'clicks.log');
+  const trace = text => {
+    try {
+      if (fs.existsSync(LOG) && fs.statSync(LOG).size > 65536) fs.renameSync(LOG, LOG + '.1');
+      fs.appendFileSync(LOG, new Date().toLocaleString('sv') + ' ' + String(text).slice(0, 400) + '\n');
+    } catch (e) {}
+  };
+  ipcMain.on('trace', (_e, text) => trace(text));
+  ipcMain.handle('focus', async (_e, session) => {
+    const t = Date.now(), r = await focusTerminal(session || {});
+    trace('focus ' + JSON.stringify(session) + ' -> ' + JSON.stringify(r) + ' in ' + (Date.now() - t) + ' ms');
+    if (r.ok && r.app === 'Ghostty') setTimeout(async () => trace('in front after it: ' + await inFront()), 600);
+    return r;
+  });
 
   // A keyboard shortcut that hides and shows the window from anywhere ("hotkey" in the
   // settings, for example "Control+Alt+Command+F"). Hidden, the window costs nothing.
