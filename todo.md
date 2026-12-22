@@ -1,6 +1,8 @@
 # TODO — bcom-agent-faces
 
-- [ ] click on a face brings no terminal on K's window (18 Dec), though the same routine does from a test window: read clicks.log in the window's data folder after K's next click (press recorded? request? result? what was in front after)
+- [ ] ask K whether the terminals came up on his clicks of 18 and 20 Dec: clicks.log has 10 presses, 8 followed by a request that succeeded and by Ghostty reporting that terminal in front; if he saw them, tick this
+- [ ] a session that has just started is not found by a click (20 Dec 16:44:18, "claude-a3", 8 s old, no prompt yet: no Ghostty terminal carried that title): fall back to the terminal whose working directory is the session's when exactly one matches
+- [ ] large face pressed with no request following (20 Dec 16:43:13, one case): a release off the face gives no click by design; if it recurs, record the release as well
 - [ ] check that the window shows above a full-screen app (panel type set, not verified)
 - [ ] check on a Codex session that the log record carries a tty (written by log_valence.py from the Codex hook; tested under Claude Code only)
 - [ ] look at the Codex status line on a session that has replied, once the feature is on for the shared server (seen in an isolated new session only, which shows "no reading yet")
